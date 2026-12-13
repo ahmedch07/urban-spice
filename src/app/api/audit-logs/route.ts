@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { prisma } from '@/lib/prisma';
+import { collection, fromDb } from '@/lib/db';
 import { getCurrentUser } from '@/lib/auth';
 
 export async function GET() {
@@ -9,10 +9,9 @@ export async function GET() {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
 
-    const logs = await prisma.auditLog.findMany({
-      orderBy: { createdAt: 'desc' },
-      take: 100,
-    });
+    const auditLogs = await collection('AuditLog');
+    const docs = await auditLogs.find().sort({ createdAt: -1 }).limit(100).toArray();
+    const logs = docs.map((doc) => fromDb('AuditLog', doc));
 
     return NextResponse.json({ logs });
   } catch (error) {

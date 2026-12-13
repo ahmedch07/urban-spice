@@ -1,26 +1,21 @@
-"use client";
+'use client';
 
-import { useState, useMemo } from "react";
+import { useState, useMemo } from 'react';
 import {
   X,
-  Users,
   Armchair,
-  CheckCircle2,
   Clock,
   Plus,
   RefreshCw,
   Search,
-  Receipt,
-  Sparkles,
   ChevronRight,
-  Flame,
   UtensilsCrossed,
-} from "lucide-react";
-import { RestaurantTableItem } from "@/lib/types";
-import { formatCurrency, formatShortTime } from "@/lib/utils";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+} from 'lucide-react';
+import { OrderRecord, RestaurantTableItem } from '@/lib/types';
+import { formatCurrency, formatShortTime } from '@/lib/utils';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 
 interface TableSelectorModalProps {
   isOpen: boolean;
@@ -28,7 +23,7 @@ interface TableSelectorModalProps {
   tables: RestaurantTableItem[];
   selectedTableId?: string | null;
   onSelectTable: (table: RestaurantTableItem) => void;
-  onReopenOrder?: (table: RestaurantTableItem, activeOrder: any) => void;
+  onReopenOrder?: (table: RestaurantTableItem, activeOrder: OrderRecord) => void;
   onRefreshTables?: () => Promise<void>;
 }
 
@@ -41,26 +36,26 @@ export default function TableSelectorModal({
   onReopenOrder,
   onRefreshTables,
 }: TableSelectorModalProps) {
-  const [filter, setFilter] = useState<"ALL" | "AVAILABLE" | "OCCUPIED" | "RESERVED">("ALL");
-  const [search, setSearch] = useState("");
+  const [filter, setFilter] = useState<'ALL' | 'AVAILABLE' | 'OCCUPIED' | 'RESERVED'>('ALL');
+  const [search, setSearch] = useState('');
   const [isRefreshing, setIsRefreshing] = useState(false);
 
   const availableCount = useMemo(
-    () => tables.filter((t) => t.status === "AVAILABLE").length,
+    () => tables.filter((t) => t.status === 'AVAILABLE').length,
     [tables],
   );
   const occupiedCount = useMemo(
-    () => tables.filter((t) => t.status === "OCCUPIED").length,
+    () => tables.filter((t) => t.status === 'OCCUPIED').length,
     [tables],
   );
   const reservedCount = useMemo(
-    () => tables.filter((t) => t.status === "RESERVED").length,
+    () => tables.filter((t) => t.status === 'RESERVED').length,
     [tables],
   );
 
   const filteredTables = useMemo(() => {
     return tables.filter((t) => {
-      const matchesFilter = filter === "ALL" || t.status === filter;
+      const matchesFilter = filter === 'ALL' || t.status === filter;
       const matchesSearch =
         !search.trim() ||
         t.name.toLowerCase().includes(search.toLowerCase()) ||
@@ -100,8 +95,7 @@ export default function TableSelectorModal({
                 </Badge>
               </div>
               <p className="text-xs text-slate-400 mt-0.5">
-                Pick a free table to start a new dining order or reopen an
-                active bill
+                Pick a free table to start a new dining order or reopen an active bill
               </p>
             </div>
           </div>
@@ -117,7 +111,7 @@ export default function TableSelectorModal({
                 title="Refresh Table Floor"
               >
                 <RefreshCw
-                  className={`w-4 h-4 text-amber-400 ${isRefreshing ? "animate-spin" : ""}`}
+                  className={`w-4 h-4 text-amber-400 ${isRefreshing ? 'animate-spin' : ''}`}
                 />
               </Button>
             )}
@@ -138,11 +132,11 @@ export default function TableSelectorModal({
           {/* Filter Pills */}
           <div className="flex items-center gap-1.5 p-1 bg-slate-900 border border-slate-800 rounded-2xl">
             <button
-              onClick={() => setFilter("ALL")}
+              onClick={() => setFilter('ALL')}
               className={`px-3.5 py-1.5 rounded-xl text-xs font-extrabold transition-all flex items-center space-x-1.5 ${
-                filter === "ALL"
-                  ? "bg-amber-500 text-slate-950 shadow-md shadow-amber-500/20"
-                  : "text-slate-400 hover:text-slate-200"
+                filter === 'ALL'
+                  ? 'bg-amber-500 text-slate-950 shadow-md shadow-amber-500/20'
+                  : 'text-slate-400 hover:text-slate-200'
               }`}
             >
               <span>All Tables</span>
@@ -152,11 +146,11 @@ export default function TableSelectorModal({
             </button>
 
             <button
-              onClick={() => setFilter("RESERVED")}
+              onClick={() => setFilter('RESERVED')}
               className={`px-3.5 py-1.5 rounded-xl text-xs font-extrabold transition-all flex items-center space-x-1.5 ${
-                filter === "RESERVED"
-                  ? "bg-violet-500 text-white shadow-md shadow-violet-500/20"
-                  : "text-slate-400 hover:text-slate-200"
+                filter === 'RESERVED'
+                  ? 'bg-violet-500 text-white shadow-md shadow-violet-500/20'
+                  : 'text-slate-400 hover:text-slate-200'
               }`}
             >
               <span className="w-2 h-2 rounded-full bg-violet-400"></span>
@@ -167,11 +161,11 @@ export default function TableSelectorModal({
             </button>
 
             <button
-              onClick={() => setFilter("AVAILABLE")}
+              onClick={() => setFilter('AVAILABLE')}
               className={`px-3.5 py-1.5 rounded-xl text-xs font-extrabold transition-all flex items-center space-x-1.5 ${
-                filter === "AVAILABLE"
-                  ? "bg-emerald-500 text-slate-950 shadow-md shadow-emerald-500/20"
-                  : "text-slate-400 hover:text-slate-200"
+                filter === 'AVAILABLE'
+                  ? 'bg-emerald-500 text-slate-950 shadow-md shadow-emerald-500/20'
+                  : 'text-slate-400 hover:text-slate-200'
               }`}
             >
               <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
@@ -182,11 +176,11 @@ export default function TableSelectorModal({
             </button>
 
             <button
-              onClick={() => setFilter("OCCUPIED")}
+              onClick={() => setFilter('OCCUPIED')}
               className={`px-3.5 py-1.5 rounded-xl text-xs font-extrabold transition-all flex items-center space-x-1.5 ${
-                filter === "OCCUPIED"
-                  ? "bg-amber-500 text-slate-950 shadow-md shadow-amber-500/20"
-                  : "text-slate-400 hover:text-slate-200"
+                filter === 'OCCUPIED'
+                  ? 'bg-amber-500 text-slate-950 shadow-md shadow-amber-500/20'
+                  : 'text-slate-400 hover:text-slate-200'
               }`}
             >
               <span className="w-2 h-2 rounded-full bg-amber-400"></span>
@@ -218,16 +212,14 @@ export default function TableSelectorModal({
               <p className="text-sm font-semibold text-slate-400">
                 No tables match your search or filter
               </p>
-              <p className="text-xs text-slate-600">
-                Try selecting a different status tab above
-              </p>
+              <p className="text-xs text-slate-600">Try selecting a different status tab above</p>
             </div>
           ) : (
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3.5 sm:gap-4">
               {filteredTables.map((table) => {
                 const isSelected = selectedTableId === table.id;
-                const isOccupied = table.status === "OCCUPIED";
-                const isReserved = table.status === "RESERVED";
+                const isOccupied = table.status === 'OCCUPIED';
+                const isReserved = table.status === 'RESERVED';
                 const isUnavailable = !table.active || isReserved;
                 const activeOrder = table.activeOrder;
 
@@ -243,14 +235,14 @@ export default function TableSelectorModal({
                       }
                       onClose();
                     }}
-                    className={`${isUnavailable ? "cursor-not-allowed opacity-75" : "cursor-pointer"} rounded-2xl p-4 border transition-all duration-200 relative flex flex-col justify-between group select-none ${
+                    className={`${isUnavailable ? 'cursor-not-allowed opacity-75' : 'cursor-pointer'} rounded-2xl p-4 border transition-all duration-200 relative flex flex-col justify-between group select-none ${
                       isSelected
-                        ? "bg-amber-500/10 border-amber-500 shadow-xl shadow-amber-500/10 ring-1 ring-amber-500"
+                        ? 'bg-amber-500/10 border-amber-500 shadow-xl shadow-amber-500/10 ring-1 ring-amber-500'
                         : isOccupied
-                          ? "bg-slate-950/90 border-amber-500/40 hover:border-amber-400 hover:bg-slate-950 shadow-md"
+                          ? 'bg-slate-950/90 border-amber-500/40 hover:border-amber-400 hover:bg-slate-950 shadow-md'
                           : isReserved
-                            ? "bg-violet-950/20 border-violet-500/40"
-                          : "bg-slate-950/70 border-slate-800/80 hover:border-emerald-500/70 hover:bg-slate-900/90 shadow-sm"
+                            ? 'bg-violet-950/20 border-violet-500/40'
+                            : 'bg-slate-950/70 border-slate-800/80 hover:border-emerald-500/70 hover:bg-slate-900/90 shadow-sm'
                     }`}
                   >
                     {/* Top Row: Table Name & Status Indicator */}
@@ -272,10 +264,10 @@ export default function TableSelectorModal({
                                 key={i}
                                 className={`w-1.5 h-1.5 rounded-full ${
                                   isOccupied
-                                    ? "bg-amber-400/60"
+                                    ? 'bg-amber-400/60'
                                     : isReserved
-                                      ? "bg-violet-400/60"
-                                    : "bg-emerald-400/60"
+                                      ? 'bg-violet-400/60'
+                                      : 'bg-emerald-400/60'
                                 }`}
                               />
                             ))}
@@ -288,19 +280,27 @@ export default function TableSelectorModal({
 
                       {/* Status Chip Badge */}
                       <Badge
-                        variant={isOccupied ? "warning" : isReserved ? "secondary" : "success"}
+                        variant={isOccupied ? 'warning' : isReserved ? 'secondary' : 'success'}
                         className="shrink-0 flex items-center space-x-1"
                       >
                         <span
                           className={`w-1.5 h-1.5 rounded-full ${
                             isOccupied
-                              ? "bg-amber-400"
+                              ? 'bg-amber-400'
                               : isReserved
-                                ? "bg-violet-400"
-                              : "bg-emerald-400 animate-pulse"
+                                ? 'bg-violet-400'
+                                : 'bg-emerald-400 animate-pulse'
                           }`}
                         />
-                        <span>{isOccupied ? "Occupied" : isReserved ? "Reserved" : table.active ? "Available" : "Inactive"}</span>
+                        <span>
+                          {isOccupied
+                            ? 'Occupied'
+                            : isReserved
+                              ? 'Reserved'
+                              : table.active
+                                ? 'Available'
+                                : 'Inactive'}
+                        </span>
                       </Badge>
                     </div>
 
@@ -325,9 +325,7 @@ export default function TableSelectorModal({
                           {activeOrder.createdAt && (
                             <span className="flex items-center space-x-1 font-mono text-slate-400">
                               <Clock className="w-3 h-3 text-amber-400/70" />
-                              <span>
-                                {formatShortTime(activeOrder.createdAt)}
-                              </span>
+                              <span>{formatShortTime(activeOrder.createdAt)}</span>
                             </span>
                           )}
                         </div>
@@ -339,10 +337,22 @@ export default function TableSelectorModal({
                         </div>
                       </div>
                     ) : (
-                      <div className={`pt-2.5 border-t border-slate-800/60 flex items-center justify-between text-xs font-bold ${isReserved ? "text-violet-400" : !table.active ? "text-slate-500" : "text-emerald-400 group-hover:text-emerald-300"} transition-colors`}>
-                        <span>{isReserved ? "Reserved — unavailable" : !table.active ? "Inactive — unavailable" : "Select Table"}</span>
+                      <div
+                        className={`pt-2.5 border-t border-slate-800/60 flex items-center justify-between text-xs font-bold ${isReserved ? 'text-violet-400' : !table.active ? 'text-slate-500' : 'text-emerald-400 group-hover:text-emerald-300'} transition-colors`}
+                      >
+                        <span>
+                          {isReserved
+                            ? 'Reserved — unavailable'
+                            : !table.active
+                              ? 'Inactive — unavailable'
+                              : 'Select Table'}
+                        </span>
                         <div className="w-6 h-6 rounded-lg bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center">
-                          {isReserved ? <Clock className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
+                          {isReserved ? (
+                            <Clock className="w-3.5 h-3.5" />
+                          ) : (
+                            <Plus className="w-3.5 h-3.5" />
+                          )}
                         </div>
                       </div>
                     )}
@@ -358,30 +368,19 @@ export default function TableSelectorModal({
           <div className="flex items-center space-x-4">
             <span className="flex items-center space-x-1.5">
               <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 inline-block shadow-sm shadow-emerald-500/50"></span>
-              <span className="font-semibold text-slate-300">
-                Available ({availableCount})
-              </span>
+              <span className="font-semibold text-slate-300">Available ({availableCount})</span>
             </span>
             <span className="flex items-center space-x-1.5">
               <span className="w-2.5 h-2.5 rounded-full bg-violet-500 inline-block"></span>
-              <span className="font-semibold text-slate-300">
-                Reserved ({reservedCount})
-              </span>
+              <span className="font-semibold text-slate-300">Reserved ({reservedCount})</span>
             </span>
             <span className="flex items-center space-x-1.5">
               <span className="w-2.5 h-2.5 rounded-full bg-amber-500 inline-block shadow-sm shadow-amber-500/50"></span>
-              <span className="font-semibold text-slate-300">
-                Occupied ({occupiedCount})
-              </span>
+              <span className="font-semibold text-slate-300">Occupied ({occupiedCount})</span>
             </span>
           </div>
 
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={onClose}
-            className="rounded-xl px-5"
-          >
+          <Button variant="secondary" size="sm" onClick={onClose} className="rounded-xl px-5">
             Close
           </Button>
         </div>

@@ -1,22 +1,64 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { X, Plus, Minus, Check, Pizza as PizzaIcon, Sparkles } from 'lucide-react';
 import { formatCurrency } from '@/lib/utils';
-import { CartItem, CartItemTopping } from '@/lib/types';
+import {
+  CartItem,
+  CartItemTopping,
+  PizzaConfig,
+  PizzaFlavorItem,
+  PizzaSizeItem,
+  ToppingItem,
+} from '@/lib/types';
+
+// Category definitions for Pizza system
+const PIZZA_CATEGORIES = [
+  'Urban Special Pizza',
+  'Urban Stuffer Pizza',
+  'Urban Pizza',
+  'Urban Square Pizza',
+];
+
+// Stable stand-ins so "no data yet" never looks like a changed list.
+const NO_SIZES: PizzaSizeItem[] = [];
+const NO_FLAVORS: PizzaFlavorItem[] = [];
 
 interface CustomizationModalProps {
   isOpen: boolean;
   onClose: () => void;
   onAddToCart: (item: CartItem) => void;
-  pizzaConfig: {
-    flavors: any[];
-    sizes: any[];
-    crusts: any[];
-    toppings: any[];
-  };
+  pizzaConfig: PizzaConfig;
   initialCategoryName?: string;
   initialFlavorName?: string;
+}
+
+/**
+ * Flavors that belong to a pizza category. Unknown categories show all flavors.
+ */
+function filterFlavorsForCategory(
+  flavors: PizzaFlavorItem[],
+  activeCategory: string,
+): PizzaFlavorItem[] {
+  if (activeCategory === 'Urban Special Pizza') {
+    return flavors.filter((f) =>
+      ['Urban Special', 'Malai Boti', 'Behari Kebab', 'Peri Peri'].some((n) => f.name.includes(n)),
+    );
+  }
+  if (activeCategory === 'Urban Pizza') {
+    return flavors.filter((f) =>
+      ['Chicken Tikka', 'Chicken Fajita', 'Chicken Supreme', 'Cheese Lover', 'Veggie Lover'].some(
+        (n) => f.name.includes(n),
+      ),
+    );
+  }
+  if (activeCategory === 'Urban Square Pizza') {
+    return flavors.filter((f) => f.name.toLowerCase().includes('square'));
+  }
+  if (activeCategory === 'Urban Stuffer Pizza') {
+    return flavors.filter((f) => f.name.toLowerCase().includes('stuffer'));
+  }
+  return flavors;
 }
 
 export default function CustomizationModal({
@@ -32,19 +74,11 @@ export default function CustomizationModal({
   // Active Category Filter within Pizza Customizer
   const [activeCategory, setActiveCategory] = useState<string>('Urban Special Pizza');
 
-  const [selectedFlavor, setSelectedFlavor] = useState<any>(null);
-  const [selectedSize, setSelectedSize] = useState<any>(null);
+  const [selectedFlavor, setSelectedFlavor] = useState<PizzaFlavorItem | null>(null);
+  const [selectedSize, setSelectedSize] = useState<PizzaSizeItem | null>(null);
   const [selectedToppings, setSelectedToppings] = useState<CartItemTopping[]>([]);
   const [quantity, setQuantity] = useState<number>(1);
   const [specialInstructions, setSpecialInstructions] = useState<string>('');
-
-  // Category definitions for Pizza system
-  const pizzaCategories = [
-    'Urban Special Pizza',
-    'Urban Stuffer Pizza',
-    'Urban Pizza',
-    'Urban Square Pizza',
-  ];
 
   // Helper to get topping price based on selected size
   const getToppingPriceForSize = (toppingName: string, sizeCode?: string) => {
@@ -65,91 +99,95 @@ export default function CustomizationModal({
     }
   };
 
-  // Set default selections when modal opens or category changes
-  useEffect(() => {
-    if (!isOpen) return;
+  // Set default selections when modal opens or category changes.
+  // Adjusted during render (instead of in effects) whenever the inputs change.
+  const sizesKey = sizes?.length > 0 ? sizes : NO_SIZES;
+  const [openSync, setOpenSync] = useState<{
+    isOpen: boolean;
+    initialCategoryName?: string;
+    sizes: PizzaSizeItem[];
+  } | null>(null);
+  if (
+    openSync === null ||
+    openSync.isOpen !== isOpen ||
+    openSync.initialCategoryName !== initialCategoryName ||
+    openSync.sizes !== sizesKey
+  ) {
+    setOpenSync({ isOpen, initialCategoryName, sizes: sizesKey });
+    if (isOpen) {
+      let catName = initialCategoryName || 'Urban Special Pizza';
+      if (!PIZZA_CATEGORIES.includes(catName)) {
+        catName = 'Urban Special Pizza';
+      }
+      setActiveCategory(catName);
 
-    let catName = initialCategoryName || 'Urban Special Pizza';
-    if (!pizzaCategories.includes(catName)) {
-      catName = 'Urban Special Pizza';
+      // Default Size to Medium or Large
+      if (sizes?.length > 0) {
+        const medium = sizes.find((s) => s.code === 'M') || sizes[0];
+        setSelectedSize(medium);
+      }
     }
-    setActiveCategory(catName);
-
-    // Default Size to Medium or Large
-    if (sizes?.length > 0) {
-      const medium = sizes.find((s: any) => s.code === 'M') || sizes[0];
-      setSelectedSize(medium);
-    }
-
-  }, [isOpen, initialCategoryName, sizes]);
+  }
 
   // Update selected flavor when category or flavors change
-  useEffect(() => {
-    if (!isOpen || !flavors || flavors.length === 0) return;
-
-    let filtered = flavors;
-    if (activeCategory === 'Urban Special Pizza') {
-      filtered = flavors.filter((f) =>
-        ['Urban Special', 'Malai Boti', 'Behari Kebab', 'Peri Peri'].some((n) => f.name.includes(n))
-      );
-    } else if (activeCategory === 'Urban Pizza') {
-      filtered = flavors.filter((f) =>
-        ['Chicken Tikka', 'Chicken Fajita', 'Chicken Supreme', 'Cheese Lover', 'Veggie Lover'].some((n) => f.name.includes(n))
-      );
-    } else if (activeCategory === 'Urban Square Pizza') {
-      filtered = flavors.filter((f) => f.name.toLowerCase().includes('square'));
-    } else if (activeCategory === 'Urban Stuffer Pizza') {
-      filtered = flavors.filter((f) => f.name.toLowerCase().includes('stuffer'));
-    }
-
-    if (filtered.length > 0) {
-      if (initialFlavorName) {
-        const match = filtered.find((f) => f.name.toLowerCase().includes(initialFlavorName.toLowerCase()));
-        setSelectedFlavor(match || filtered[0]);
+  const flavorsKey = flavors && flavors.length > 0 ? flavors : NO_FLAVORS;
+  const [flavorSync, setFlavorSync] = useState<{
+    isOpen: boolean;
+    activeCategory: string;
+    flavors: PizzaFlavorItem[];
+    initialFlavorName?: string;
+  } | null>(null);
+  if (
+    flavorSync === null ||
+    flavorSync.isOpen !== isOpen ||
+    flavorSync.activeCategory !== activeCategory ||
+    flavorSync.flavors !== flavorsKey ||
+    flavorSync.initialFlavorName !== initialFlavorName
+  ) {
+    setFlavorSync({ isOpen, activeCategory, flavors: flavorsKey, initialFlavorName });
+    if (isOpen && flavors && flavors.length > 0) {
+      const filtered = filterFlavorsForCategory(flavors, activeCategory);
+      if (filtered.length > 0) {
+        if (initialFlavorName) {
+          const match = filtered.find((f) =>
+            f.name.toLowerCase().includes(initialFlavorName.toLowerCase()),
+          );
+          setSelectedFlavor(match || filtered[0]);
+        } else {
+          setSelectedFlavor(filtered[0]);
+        }
       } else {
-        setSelectedFlavor(filtered[0]);
+        setSelectedFlavor(flavors[0]);
       }
-    } else {
-      setSelectedFlavor(flavors[0]);
     }
-  }, [isOpen, activeCategory, flavors, initialFlavorName]);
+  }
 
   if (!isOpen || !selectedFlavor || !selectedSize) return null;
 
   // Filter flavors displayed based on activeCategory
-  const availableFlavors = flavors.filter((f) => {
-    if (activeCategory === 'Urban Special Pizza') {
-      return ['Urban Special', 'Malai Boti', 'Behari Kebab', 'Peri Peri'].some((n) => f.name.includes(n));
-    }
-    if (activeCategory === 'Urban Pizza') {
-      return ['Chicken Tikka', 'Chicken Fajita', 'Chicken Supreme', 'Cheese Lover', 'Veggie Lover'].some((n) => f.name.includes(n));
-    }
-    if (activeCategory === 'Urban Square Pizza') {
-      return f.name.toLowerCase().includes('square');
-    }
-    if (activeCategory === 'Urban Stuffer Pizza') {
-      return f.name.toLowerCase().includes('stuffer');
-    }
-    return true;
-  });
+  const availableFlavors = filterFlavorsForCategory(flavors, activeCategory);
 
   // Calculate Base Price from flavor-size matrix
-  const flavorPriceObj = selectedFlavor.flavorPrices?.find(
-    (fp: any) => fp.sizeId === selectedSize.id
-  );
-  const basePrice = flavorPriceObj ? flavorPriceObj.price : (selectedSize.code === 'S' ? 500 : selectedSize.code === 'M' ? 1000 : 1450);
+  const flavorPriceObj = selectedFlavor.flavorPrices?.find((fp) => fp.sizeId === selectedSize.id);
+  const basePrice = flavorPriceObj
+    ? flavorPriceObj.price
+    : selectedSize.code === 'S'
+      ? 500
+      : selectedSize.code === 'M'
+        ? 1000
+        : 1450;
 
   // Calculate Toppings Extra Cost with dynamic size pricing
   const toppingsPrice = selectedToppings.reduce(
     (sum, t) => sum + getToppingPriceForSize(t.name, selectedSize?.code),
-    0
+    0,
   );
 
   // Calculate Unit Total
   const unitPrice = basePrice + toppingsPrice;
   const totalPrice = unitPrice * quantity;
 
-  const toggleTopping = (topping: any) => {
+  const toggleTopping = (topping: ToppingItem) => {
     const exists = selectedToppings.some((t) => t.toppingId === topping.id);
     const dynamicPrice = getToppingPriceForSize(topping.name, selectedSize?.code);
     if (exists) {
@@ -230,7 +268,7 @@ export default function CustomizationModal({
               1. Select Pizza Category / Type
             </label>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 sm:gap-2">
-              {pizzaCategories.map((catName) => {
+              {PIZZA_CATEGORIES.map((catName) => {
                 const isSelected = activeCategory === catName;
                 return (
                   <button
@@ -257,9 +295,7 @@ export default function CustomizationModal({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 sm:gap-2.5">
               {availableFlavors.map((flavor) => {
                 const isSelected = selectedFlavor.id === flavor.id;
-                const priceObj = flavor.flavorPrices?.find(
-                  (fp: any) => fp.sizeId === selectedSize.id
-                );
+                const priceObj = flavor.flavorPrices?.find((fp) => fp.sizeId === selectedSize.id);
                 const price = priceObj ? priceObj.price : 0;
                 return (
                   <button
@@ -273,16 +309,24 @@ export default function CustomizationModal({
                   >
                     <div className="w-10 h-10 rounded-lg bg-slate-900 overflow-hidden shrink-0 border border-slate-700/50 flex items-center justify-center">
                       {flavor.image ? (
-                        <img src={flavor.image} alt={flavor.name} className="w-full h-full object-cover" />
+                        <img
+                          src={flavor.image}
+                          alt={flavor.name}
+                          className="w-full h-full object-cover"
+                        />
                       ) : (
                         <PizzaIcon className="w-5 h-5 text-amber-500/60" />
                       )}
                     </div>
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center justify-between gap-1">
-                        <span className="font-extrabold text-xs text-slate-100 truncate">{flavor.name}</span>
+                        <span className="font-extrabold text-xs text-slate-100 truncate">
+                          {flavor.name}
+                        </span>
                         {price > 0 && (
-                          <span className="text-xs font-mono font-bold text-amber-400 shrink-0">{formatCurrency(price)}</span>
+                          <span className="text-xs font-mono font-bold text-amber-400 shrink-0">
+                            {formatCurrency(price)}
+                          </span>
                         )}
                       </div>
                       {flavor.description && (
@@ -305,13 +349,14 @@ export default function CustomizationModal({
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-2.5">
               {sizes.map((size) => {
                 const isSelected = selectedSize.id === size.id;
-                const priceObj = selectedFlavor?.flavorPrices?.find(
-                  (fp: any) => fp.sizeId === size.id
-                );
+                const priceObj = selectedFlavor?.flavorPrices?.find((fp) => fp.sizeId === size.id);
                 const price = priceObj ? priceObj.price : 0;
-                
+
                 // Hide small size for Behari Kebab & Peri Peri if price is 0
-                if (price === 0 && (selectedFlavor?.name.includes('Behari') || selectedFlavor?.name.includes('Peri'))) {
+                if (
+                  price === 0 &&
+                  (selectedFlavor?.name.includes('Behari') || selectedFlavor?.name.includes('Peri'))
+                ) {
                   return null;
                 }
 
@@ -361,9 +406,13 @@ export default function CustomizationModal({
                     }`}
                   >
                     <div className="flex items-center space-x-2 truncate min-w-0 pr-1">
-                      <div className={`w-4 h-4 rounded flex items-center justify-center border shrink-0 ${
-                        isSelected ? 'bg-emerald-500 border-emerald-500 text-slate-950' : 'border-slate-700'
-                      }`}>
+                      <div
+                        className={`w-4 h-4 rounded flex items-center justify-center border shrink-0 ${
+                          isSelected
+                            ? 'bg-emerald-500 border-emerald-500 text-slate-950'
+                            : 'border-slate-700'
+                        }`}
+                      >
                         {isSelected && <Check className="w-3 h-3 stroke-[3]" />}
                       </div>
                       <span className="text-xs font-semibold truncate">{topping.name}</span>
@@ -404,7 +453,9 @@ export default function CustomizationModal({
                 >
                   <Minus className="w-3.5 h-3.5" />
                 </button>
-                <span className="w-6 text-center font-bold text-xs font-mono text-slate-100">{quantity}</span>
+                <span className="w-6 text-center font-bold text-xs font-mono text-slate-100">
+                  {quantity}
+                </span>
                 <button
                   onClick={() => setQuantity(quantity + 1)}
                   className="w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 flex items-center justify-center text-slate-200 font-bold transition-colors text-xs"
@@ -416,14 +467,20 @@ export default function CustomizationModal({
 
             <div className="text-right sm:hidden">
               <div className="text-[10px] text-slate-400 uppercase font-semibold">Total Price</div>
-              <div className="text-sm font-extrabold text-amber-400 font-mono">{formatCurrency(totalPrice)}</div>
+              <div className="text-sm font-extrabold text-amber-400 font-mono">
+                {formatCurrency(totalPrice)}
+              </div>
             </div>
           </div>
 
           <div className="flex items-center space-x-4">
             <div className="text-right hidden sm:block">
-              <div className="text-[10px] text-slate-400 uppercase font-semibold">Configured Price</div>
-              <div className="text-base font-extrabold text-amber-400 font-mono">{formatCurrency(totalPrice)}</div>
+              <div className="text-[10px] text-slate-400 uppercase font-semibold">
+                Configured Price
+              </div>
+              <div className="text-base font-extrabold text-amber-400 font-mono">
+                {formatCurrency(totalPrice)}
+              </div>
             </div>
 
             <button

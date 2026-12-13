@@ -1,12 +1,15 @@
 import { ColumnDef } from '@/components/ui/data-table';
 import { Button } from '@/components/ui/button';
 import { formatCurrency } from '@/lib/utils';
+import type { InventoryItemRecord } from '@/lib/types';
 
-interface InventoryColumnsProps {
-  onAdjust: (item: any) => void;
+interface InventoryColumnsProps<T extends InventoryItemRecord> {
+  onAdjust: (item: T) => void;
 }
 
-export function getInventoryColumns({ onAdjust }: InventoryColumnsProps): ColumnDef<any>[] {
+export function getInventoryColumns<T extends InventoryItemRecord = InventoryItemRecord>({
+  onAdjust,
+}: InventoryColumnsProps<T>): ColumnDef<T>[] {
   return [
     {
       header: 'Raw Item',
@@ -46,27 +49,19 @@ export function getInventoryColumns({ onAdjust }: InventoryColumnsProps): Column
     {
       header: 'Unit Cost',
       cell: (item) => (
-        <span className="font-mono text-slate-300">
-          {formatCurrency(item.costPerUnit)}
-        </span>
+        <span className="font-mono text-slate-300">{formatCurrency(item.costPerUnit)}</span>
       ),
     },
     {
       header: 'Supplier',
-      cell: (item) => (
-        <span className="text-slate-400">{item.supplier || '-'}</span>
-      ),
+      cell: (item) => <span className="text-slate-400">{item.supplier || '-'}</span>,
     },
     {
       header: 'Actions',
       align: 'right',
       cell: (item) => (
         <div className="flex items-center justify-end">
-          <Button
-            variant="default"
-            size="sm"
-            onClick={() => onAdjust(item)}
-          >
+          <Button variant="default" size="sm" onClick={() => onAdjust(item)}>
             Adjust Stock
           </Button>
         </div>

@@ -1,10 +1,37 @@
 'use client';
 
-import { useState, useEffect } from 'react';
-import { X, CreditCard, Banknote, Building2, Globe, CheckCircle2, Truck } from 'lucide-react';
+import { useState } from 'react';
+import { useForm, useWatch } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { FieldError } from '@/components/ui/field-error';
+import {
+  paymentFormSchema,
+  type PaymentFormInput,
+  type PaymentFormValues,
+} from '@/lib/schemas/forms';
+import { X, CreditCard, Banknote, Building2, Globe, CheckCircle2 } from 'lucide-react';
 import { toast } from '@/components/ui/sonner';
 import { formatCurrency } from '@/lib/utils';
-import { CartItem, CustomerItem, OrderType, PaymentMethod, RestaurantTableItem, RiderItem } from '@/lib/types';
+import {
+  CartItem,
+  CustomerItem,
+  OrderRecord,
+  OrderType,
+  PaymentMethod,
+  RestaurantTableItem,
+  RiderItem,
+} from '@/lib/types';
+import {
+  calculateChangeDue,
+  calculatePaymentTotals,
+  calculateQuickCashAmount,
+  type DiscountType,
+} from './cart-math';
+
+interface OrderApiResponse {
+  order: OrderRecord;
+  error?: string;
+}
 
 interface PaymentModalProps {
   isOpen: boolean;
@@ -19,13 +46,27 @@ interface PaymentModalProps {
   tableNo: string;
   subtotal: number;
   discount: number;
-  discountType: 'FIXED' | 'PERCENTAGE';
+  discountType: DiscountType;
   taxRate: number;
-  onOrderCompleted: (completedOrder: any) => void;
+  onOrderCompleted: (completedOrder: OrderRecord) => void;
 }
 
-export default function PaymentModal({
-  isOpen,
+/** Mounts the form only while open, keyed by the bill so every opening starts fresh. */
+export default function PaymentModal(props: PaymentModalProps) {
+  const { isOpen, subtotal, discount, discountType, taxRate, orderType, deliveryFee = 0 } = props;
+  if (!isOpen) return null;
+  const { grandTotal } = calculatePaymentTotals({
+    subtotal,
+    discount,
+    discountType,
+    taxRate,
+    orderType,
+    deliveryFee,
+  });
+  return <PaymentModalBody key={grandTotal} {...props} />;
+}
+
+function PaymentModalBody({
   onClose,
   cart,
   selectedCustomer,
@@ -41,56 +82,48 @@ export default function PaymentModal({
   taxRate,
   onOrderCompleted,
 }: PaymentModalProps) {
-  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('CASH');
-  const [amountPaid, setAmountPaid] = useState<number>(0);
-  const [notes, setNotes] = useState<string>('');
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string>('');
 
   // Calculate totals
-  const discountAmount = discountType === 'PERCENTAGE'
-    ? (subtotal * discount) / 100
-    : discount;
-  const afterDiscount = Math.max(0, subtotal - discountAmount);
-  const taxAmount = (afterDiscount * taxRate) / 100;
-  const effectiveDeliveryFee = orderType === 'DELIVERY' ? Number(deliveryFee || 0) : 0;
-  const grandTotal = Math.round(afterDiscount + taxAmount + effectiveDeliveryFee);
+  const { discountAmount, taxAmount, effectiveDeliveryFee, grandTotal } = calculatePaymentTotals({
+    subtotal,
+    discount,
+    discountType,
+    taxRate,
+    orderType,
+    deliveryFee,
+  });
 
-  // Reset modal states whenever modal opens or total changes
-  useEffect(() => {
-    if (isOpen) {
-      setAmountPaid(grandTotal);
-      setErrorMsg('');
-      setIsSubmitting(false);
-    }
-  }, [isOpen, grandTotal]);
+  const {
+    register,
+    handleSubmit,
+    setValue,
+    control,
+    formState: { errors },
+  } = useForm<PaymentFormInput, unknown, PaymentFormValues>({
+    resolver: zodResolver(paymentFormSchema(grandTotal)),
+    defaultValues: { paymentMethod: 'CASH', amountPaid: String(grandTotal), notes: '' },
+  });
+  const paymentMethod = useWatch({ control, name: 'paymentMethod' });
+  const amountPaid = Number(useWatch({ control, name: 'amountPaid' })) || 0;
+  const changeAmount = calculateChangeDue(amountPaid, grandTotal);
 
-  const changeAmount = Math.max(0, amountPaid - grandTotal);
+  const setPaymentMethod = (method: PaymentMethod) =>
+    setValue('paymentMethod', method, { shouldValidate: true });
+  const handleQuickCash = (extra: number) =>
+    setValue('amountPaid', String(calculateQuickCashAmount(grandTotal, extra)), {
+      shouldValidate: true,
+    });
 
-  if (!isOpen) return null;
-
-  const handleQuickCash = (extra: number) => {
-    if (extra === 0) {
-      setAmountPaid(grandTotal);
-    } else {
-      const rounded = Math.ceil(grandTotal / extra) * extra;
-      setAmountPaid(rounded > grandTotal ? rounded : grandTotal + extra);
-    }
-  };
-
-  const handleCompletePayment = async () => {
+  const handleCompletePayment = async ({ paymentMethod, amountPaid, notes }: PaymentFormValues) => {
     if (isSubmitting) return;
 
     setErrorMsg('');
-    if (amountPaid < grandTotal) {
-      setErrorMsg(`Tendered cash (${amountPaid}) is less than total bill (${grandTotal})`);
-      return;
-    }
-
     setIsSubmitting(true);
 
     try {
-      let data: any;
+      let data: OrderApiResponse;
 
       if (activeOrderId) {
         // Settle / Pay an existing open table order
@@ -162,7 +195,11 @@ export default function PaymentModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm animate-fadeIn">
-      <div className="bg-slate-900 border border-slate-800 rounded-3xl w-full max-w-xl flex flex-col shadow-2xl overflow-hidden">
+      <form
+        noValidate
+        onSubmit={handleSubmit(handleCompletePayment)}
+        className="bg-slate-900 border border-slate-800 rounded-3xl w-full max-w-xl flex flex-col shadow-2xl overflow-hidden"
+      >
         {/* Header */}
         <div className="p-4 sm:p-5 border-b border-slate-800 flex items-center justify-between bg-slate-900/90">
           <div className="flex items-center space-x-3">
@@ -177,13 +214,15 @@ export default function PaymentModal({
                 {selectedTable
                   ? `${selectedTable.name} • Dine-In Order`
                   : orderType === 'DELIVERY'
-                  ? `Delivery Order ${selectedRider ? `• Rider: ${selectedRider.name}` : ''}`
-                  : 'Takeaway Counter Order'}
+                    ? `Delivery Order ${selectedRider ? `• Rider: ${selectedRider.name}` : ''}`
+                    : 'Takeaway Counter Order'}
               </p>
             </div>
           </div>
           <button
+            type="button"
             onClick={onClose}
+            aria-label="Close"
             className="p-2 text-slate-400 hover:text-slate-100 hover:bg-slate-800 rounded-xl transition-colors"
           >
             <X className="w-5 h-5" />
@@ -209,9 +248,15 @@ export default function PaymentModal({
 
             <div className="text-right text-xs space-y-0.5 text-slate-400">
               <div>Subtotal: {formatCurrency(subtotal)}</div>
-              {discountAmount > 0 && <div className="text-emerald-400">Discount: -{formatCurrency(discountAmount)}</div>}
+              {discountAmount > 0 && (
+                <div className="text-emerald-400">Discount: -{formatCurrency(discountAmount)}</div>
+              )}
               {taxAmount > 0 && <div>Tax: +{formatCurrency(taxAmount)}</div>}
-              {effectiveDeliveryFee > 0 && <div className="text-amber-400">Delivery: +{formatCurrency(effectiveDeliveryFee)}</div>}
+              {effectiveDeliveryFee > 0 && (
+                <div className="text-amber-400">
+                  Delivery: +{formatCurrency(effectiveDeliveryFee)}
+                </div>
+              )}
             </div>
           </div>
 
@@ -279,15 +324,24 @@ export default function PaymentModal({
           {paymentMethod === 'CASH' && (
             <div className="space-y-3 bg-slate-950/70 p-4 rounded-2xl border border-slate-800">
               <div>
-                <label className="block text-xs font-bold text-slate-300 mb-1.5">
+                <label
+                  htmlFor="payment-amount"
+                  className="block text-xs font-bold text-slate-300 mb-1.5"
+                >
                   Tendered Cash Received (Rs.)
                 </label>
                 <input
+                  id="payment-amount"
                   type="number"
-                  value={amountPaid || ''}
-                  onChange={(e) => setAmountPaid(parseFloat(e.target.value) || 0)}
-                  className="w-full bg-slate-900 border border-slate-800 rounded-xl px-4 py-2.5 text-lg font-mono font-bold text-amber-400 focus:outline-none focus:border-amber-500"
+                  inputMode="decimal"
+                  min={0}
+                  {...register('amountPaid')}
+                  aria-invalid={!!errors.amountPaid}
+                  className={`w-full bg-slate-900 border rounded-xl px-4 py-2.5 text-lg font-mono font-bold text-amber-400 focus:outline-none focus:border-amber-500 ${
+                    errors.amountPaid ? 'border-red-500/70' : 'border-slate-800'
+                  }`}
                 />
+                <FieldError message={errors.amountPaid?.message} />
               </div>
 
               {/* Quick Cash Buttons */}
@@ -341,16 +395,21 @@ export default function PaymentModal({
 
           {/* Notes */}
           <div>
-            <label className="block text-xs font-semibold text-slate-300 mb-1">
+            <label
+              htmlFor="payment-notes"
+              className="block text-xs font-semibold text-slate-300 mb-1"
+            >
               Order Notes / Instructions (Optional)
             </label>
             <input
+              id="payment-notes"
               type="text"
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
+              maxLength={300}
+              {...register('notes')}
               placeholder="e.g. Less spicy, packing with extra sauces"
               className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-100 focus:outline-none focus:border-amber-500"
             />
+            <FieldError message={errors.notes?.message} />
           </div>
         </div>
 
@@ -366,16 +425,17 @@ export default function PaymentModal({
           </button>
 
           <button
-            type="button"
-            onClick={handleCompletePayment}
-            disabled={isSubmitting || amountPaid < grandTotal}
+            type="submit"
+            disabled={isSubmitting || (paymentMethod === 'CASH' && amountPaid < grandTotal)}
             className="px-6 py-2.5 bg-gradient-to-r from-emerald-500 to-emerald-600 hover:from-emerald-400 hover:to-emerald-500 disabled:opacity-50 disabled:cursor-not-allowed text-slate-950 font-extrabold text-sm rounded-xl shadow-lg shadow-emerald-500/20 flex items-center space-x-2 transition-all"
           >
             <CheckCircle2 className="w-4 h-4" />
-            <span>{isSubmitting ? 'Processing...' : `Complete Payment (${formatCurrency(grandTotal)})`}</span>
+            <span>
+              {isSubmitting ? 'Processing...' : `Complete Payment (${formatCurrency(grandTotal)})`}
+            </span>
           </button>
         </div>
-      </div>
+      </form>
     </div>
   );
 }

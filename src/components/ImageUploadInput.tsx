@@ -1,15 +1,9 @@
 'use client';
 
 import { useState, useRef } from 'react';
-import {
-  Upload,
-  RefreshCw,
-  CheckCircle2,
-  AlertCircle,
-  Loader2,
-  Trash2,
-} from 'lucide-react';
+import { Upload, RefreshCw, CheckCircle2, AlertCircle, Loader2, Trash2 } from 'lucide-react';
 import { toast } from '@/components/ui/sonner';
+import { errorMessage } from '@/lib/types';
 import { Button } from '@/components/ui/button';
 
 interface ImageUploadInputProps {
@@ -85,9 +79,10 @@ export default function ImageUploadInput({
       setSuccessMsg('Image uploaded successfully.');
       toast.success('Image uploaded successfully!');
       setTimeout(() => setSuccessMsg(''), 3500);
-    } catch (err: any) {
-      toast.error(err.message || 'Image upload failed. Please try again.');
-      setErrorMsg(err.message || 'Image upload failed. Please try again.');
+    } catch (err) {
+      const message = errorMessage(err, 'Image upload failed. Please try again.');
+      toast.error(message);
+      setErrorMsg(message);
     } finally {
       setIsUploading(false);
       if (fileInputRef.current) fileInputRef.current.value = '';
@@ -136,9 +131,7 @@ export default function ImageUploadInput({
 
   return (
     <div className={`space-y-2 ${className}`}>
-      {label && (
-        <label className="block text-xs font-semibold text-slate-300">{label}</label>
-      )}
+      {label && <label className="block text-xs font-semibold text-slate-300">{label}</label>}
 
       {/* Hidden File Input */}
       <input
@@ -225,9 +218,7 @@ export default function ImageUploadInput({
             <p className="text-xs font-bold text-slate-200">
               {isUploading ? 'Uploading Image...' : 'Click to upload image or drag & drop'}
             </p>
-            <p className="text-[11px] text-slate-500">
-              PNG, JPG, or WEBP (Max file size 5MB)
-            </p>
+            <p className="text-[11px] text-slate-500">PNG, JPG, or WEBP (Max file size 5MB)</p>
           </div>
         </div>
       )}

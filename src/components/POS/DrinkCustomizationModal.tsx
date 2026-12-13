@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { X } from 'lucide-react';
 import { CartItem, ProductItem } from '@/lib/types';
 import { displayProductName, formatCurrency } from '@/lib/utils';
@@ -23,18 +23,22 @@ export default function DrinkCustomizationModal({
   const [selectedDrink, setSelectedDrink] = useState<string | null>(null);
   const [cartSequence, setCartSequence] = useState(0);
 
-  useEffect(() => {
+  // Clear the previous drink choice each time the modal opens.
+  const [wasOpen, setWasOpen] = useState(isOpen);
+  if (wasOpen !== isOpen) {
+    setWasOpen(isOpen);
     if (isOpen) setSelectedDrink(null);
-  }, [isOpen]);
+  }
 
   const beverageSizes = useMemo(
     () => products.filter((product) => product.category?.slug === 'beverages'),
-    [products]
+    [products],
   );
 
-  const availableSizes = selectedDrink === 'Water'
-    ? beverageSizes.filter((product) => product.name.toLowerCase().includes('water'))
-    : beverageSizes.filter((product) => !product.name.toLowerCase().includes('water'));
+  const availableSizes =
+    selectedDrink === 'Water'
+      ? beverageSizes.filter((product) => product.name.toLowerCase().includes('water'))
+      : beverageSizes.filter((product) => !product.name.toLowerCase().includes('water'));
 
   if (!isOpen) return null;
 
@@ -65,7 +69,10 @@ export default function DrinkCustomizationModal({
               {selectedDrink ? `Select ${selectedDrink} size` : 'First select a drink type'}
             </p>
           </div>
-          <button onClick={onClose} className="p-2 rounded-lg text-slate-400 hover:bg-slate-800 hover:text-white">
+          <button
+            onClick={onClose}
+            className="p-2 rounded-lg text-slate-400 hover:bg-slate-800 hover:text-white"
+          >
             <X className="w-5 h-5" />
           </button>
         </div>
@@ -89,7 +96,9 @@ export default function DrinkCustomizationModal({
 
           {selectedDrink && (
             <div className="border-t border-slate-800 pt-4">
-              <p className="mb-2 text-xs font-bold uppercase tracking-wide text-slate-400">Available sizes</p>
+              <p className="mb-2 text-xs font-bold uppercase tracking-wide text-slate-400">
+                Available sizes
+              </p>
               {availableSizes.length ? (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   {availableSizes.map((size) => (
@@ -99,7 +108,9 @@ export default function DrinkCustomizationModal({
                       className="flex items-center justify-between rounded-xl border border-slate-700 bg-slate-950 px-3 py-3 text-left text-slate-100 hover:border-amber-500 hover:bg-slate-800"
                     >
                       <span className="text-sm font-bold">{displayProductName(size.name)}</span>
-                      <span className="font-mono text-sm font-black text-amber-400">{formatCurrency(size.basePrice)}</span>
+                      <span className="font-mono text-sm font-black text-amber-400">
+                        {formatCurrency(size.basePrice)}
+                      </span>
                     </button>
                   ))}
                 </div>

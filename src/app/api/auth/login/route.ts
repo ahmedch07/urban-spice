@@ -1,51 +1,68 @@
 import { NextResponse } from 'next/server';
-import { prisma } from '@/lib/prisma';
+import { collection, fromDb, newDoc } from '@/lib/db';
 import { verifyPassword, signJWT } from '@/lib/auth';
+import { rateLimit, clientIp } from '@/lib/rate-limit';
+import { z } from 'zod';
+import { parseBody } from '@/lib/validation';
+
+const REQUIRED = 'Email and password are required';
+const loginSchema = z.object({
+  email: z.string({ required_error: REQUIRED }).trim().min(1, REQUIRED).max(254),
+  password: z.string({ required_error: REQUIRED }).min(1, REQUIRED).max(200),
+  expectedRole: z.string().optional(),
+});
 
 export const dynamic = 'force-dynamic';
 
+const INVALID_CREDENTIALS = 'Invalid email or password.';
+
 export async function POST(request: Request) {
+  // 10 attempts per IP per 15 minutes slows password guessing.
+  const limit = rateLimit(`login:${clientIp(request)}`, 10, 15 * 60 * 1000);
+  if (!limit.ok) {
+    return NextResponse.json(
+      { error: 'Too many sign-in attempts. Please try again later.' },
+      { status: 429, headers: { 'Retry-After': String(limit.retryAfterSec) } },
+    );
+  }
+
   try {
-    const body = await request.json();
-    const { email, password, expectedRole } = body;
+    const parsed = await parseBody(request, loginSchema);
+    if (!parsed.ok) return parsed.response;
+    const { email, password, expectedRole } = parsed.data;
 
-    if (!email || !password) {
-      return NextResponse.json(
-        { error: 'Email and password are required' },
-        { status: 400 }
-      );
-    }
+    const users = await collection('User');
+    const found = await users.findOne({ email: email.toLowerCase().trim() });
+    const user = found ? fromDb('User', found) : null;
 
-    const user = await prisma.user.findUnique({
-      where: { email: email.toLowerCase().trim() },
-    });
-
-    if (!user) {
-      return NextResponse.json(
-        { error: 'No staff account found with this email address. Please check the email or create it in Staff Management.' },
-        { status: 401 }
-      );
+    // Same answer for unknown email and wrong password, so accounts can't be enumerated.
+    const isValid = user ? await verifyPassword(password, user.password) : false;
+    if (!user || !isValid) {
+      return NextResponse.json({ error: INVALID_CREDENTIALS }, { status: 401 });
     }
 
     if (!user.active) {
       return NextResponse.json(
         { error: 'This account has been deactivated. Please contact Admin.' },
-        { status: 401 }
+        { status: 401 },
       );
     }
 
     if (expectedRole === 'ADMIN' && user.role !== 'ADMIN' && user.role !== 'MANAGER') {
-      return NextResponse.json({ error: 'This sign-in is restricted to Admin accounts.' }, { status: 403 });
-    }
-    if (expectedRole === 'CASHIER' && user.role !== 'CASHIER' && user.role !== 'ADMIN' && user.role !== 'MANAGER') {
-      return NextResponse.json({ error: 'This sign-in is restricted to Cashier accounts.' }, { status: 403 });
-    }
-
-    const isValid = await verifyPassword(password, user.password);
-    if (!isValid) {
       return NextResponse.json(
-        { error: 'Incorrect password. Please double-check your password.' },
-        { status: 401 }
+        { error: 'This sign-in is restricted to Admin accounts.' },
+        { status: 403 },
+      );
+    }
+    if (
+      expectedRole === 'CASHIER' &&
+      user.role !== 'CASHIER' &&
+      user.role !== 'ADMIN' &&
+      user.role !== 'MANAGER'
+    ) {
+      return NextResponse.json(
+        { error: 'This sign-in is restricted to Cashier accounts.' },
+        { status: 403 },
       );
     }
 
@@ -58,14 +75,15 @@ export async function POST(request: Request) {
 
     // Create Audit Log safely
     try {
-      await prisma.auditLog.create({
-        data: {
+      const auditLogs = await collection('AuditLog');
+      await auditLogs.insertOne(
+        newDoc('AuditLog', {
           userId: user.id,
           userName: user.name,
           action: 'USER_LOGIN',
           details: `User ${user.name} (${user.role}) logged in successfully.`,
-        },
-      });
+        }),
+      );
     } catch (auditError) {
       console.warn('Audit log creation failed/skipped:', auditError);
     }
@@ -89,11 +107,11 @@ export async function POST(request: Request) {
     });
 
     return response;
-  } catch (error: any) {
+  } catch (error) {
     console.error('Login error details:', error);
     return NextResponse.json(
-      { error: error?.message || 'Internal server error during authentication' },
-      { status: 500 }
+      { error: 'Internal server error during authentication' },
+      { status: 500 },
     );
   }
 }

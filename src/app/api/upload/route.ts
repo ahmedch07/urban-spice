@@ -22,14 +22,21 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'No file provided.' }, { status: 400 });
     }
 
-    const allowedMimeTypes = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp', 'image/svg+xml', 'image/gif'];
+    const allowedMimeTypes = [
+      'image/jpeg',
+      'image/jpg',
+      'image/png',
+      'image/webp',
+      'image/svg+xml',
+      'image/gif',
+    ];
     const fileType = file.type.toLowerCase();
     const hasAllowedExtension = /\.(jpg|jpeg|png|webp|svg|gif)$/i.test(file.name);
 
     if (!allowedMimeTypes.includes(fileType) && !hasAllowedExtension) {
       return NextResponse.json(
         { error: 'Please select a valid JPG, PNG, or WEBP image.' },
-        { status: 400 }
+        { status: 400 },
       );
     }
 
@@ -37,7 +44,7 @@ export async function POST(request: Request) {
     if (file.size > MAX_SIZE) {
       return NextResponse.json(
         { error: 'Image file size must be less than 5MB.' },
-        { status: 400 }
+        { status: 400 },
       );
     }
 
@@ -57,7 +64,7 @@ export async function POST(request: Request) {
         (error, result) => {
           if (error) reject(error);
           else resolve(result as { secure_url: string });
-        }
+        },
       );
     });
 
@@ -68,9 +75,6 @@ export async function POST(request: Request) {
     });
   } catch (error) {
     console.error('Cloudinary upload error:', error);
-    return NextResponse.json(
-      { error: 'Failed to upload image to Cloudinary.' },
-      { status: 500 }
-    );
+    return NextResponse.json({ error: 'Failed to upload image to Cloudinary.' }, { status: 500 });
   }
 }

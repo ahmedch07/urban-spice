@@ -4,11 +4,31 @@ import type { CSSProperties } from 'react';
 import { X, Printer, CheckCircle2 } from 'lucide-react';
 import { formatDate, displayProductName } from '@/lib/utils';
 import { useApp } from '@/context/AppContext';
+import type { OrderItemRecord, OrderRecord } from '@/lib/types';
+
+/** A receipt line: a saved order item, or a cart line not yet persisted. */
+type ReceiptItem = Partial<Omit<OrderItemRecord, 'toppings'>> & {
+  cartId?: string;
+  totalPrice?: number;
+  toppings?: { toppingName?: string | null; name?: string | null }[];
+};
+
+/**
+ * Order shape the receipt can print. Accepts a full OrderRecord as well as
+ * partial/legacy payloads (flattened customer fields, userName).
+ */
+export type ReceiptOrder = Partial<Omit<OrderRecord, 'items'>> & {
+  userName?: string | null;
+  customerName?: string | null;
+  customerPhone?: string | null;
+  customerAddress?: string | null;
+  items?: ReceiptItem[];
+};
 
 interface ThermalReceiptModalProps {
   isOpen: boolean;
   onClose: () => void;
-  order: any;
+  order: ReceiptOrder | null;
   onNewOrder?: () => void;
 }
 
@@ -34,7 +54,11 @@ export default function ThermalReceiptModal({
   };
 
   return (
-    <div id="thermal-receipt-modal" className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm animate-fadeIn" style={receiptStyle}>
+    <div
+      id="thermal-receipt-modal"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm animate-fadeIn"
+      style={receiptStyle}
+    >
       <div className="receipt-modal-dialog bg-slate-900 border border-slate-800 rounded-3xl w-full max-w-md max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
         {/* Modal Header */}
         <div className="p-4 border-b border-slate-800 flex items-center justify-between bg-slate-900/90 no-print">
@@ -71,9 +95,12 @@ export default function ThermalReceiptModal({
               </h1>
               <p className="text-[11px] font-bold break-words">{storeSettings.storeAddress}</p>
               <p className="text-[11px] font-bold">
-                Ph: {storeSettings.storePhone} {storeSettings.whatsappNumber && `| WA: ${storeSettings.whatsappNumber}`}
+                Ph: {storeSettings.storePhone}{' '}
+                {storeSettings.whatsappNumber && `| WA: ${storeSettings.whatsappNumber}`}
               </p>
-              {storeSettings.storeEmail && <p className="text-[10px] font-bold break-words">{storeSettings.storeEmail}</p>}
+              {storeSettings.storeEmail && (
+                <p className="text-[10px] font-bold break-words">{storeSettings.storeEmail}</p>
+              )}
             </div>
 
             {/* Invoice Info */}
@@ -84,26 +111,41 @@ export default function ThermalReceiptModal({
                   {order.orderType === 'DINE_IN'
                     ? 'DINE IN'
                     : order.orderType === 'DELIVERY'
-                    ? 'DELIVERY'
-                    : 'TAKEAWAY'}
+                      ? 'DELIVERY'
+                      : 'TAKEAWAY'}
                 </span>
               </div>
               <div className="flex justify-between text-[11px] font-bold text-slate-900">
-                <span>Date: {order.createdAt ? formatDate(order.createdAt) : new Date().toLocaleString()}</span>
+                <span>
+                  Date:{' '}
+                  {order.createdAt ? formatDate(order.createdAt) : new Date().toLocaleString()}
+                </span>
               </div>
               <div className="flex justify-between text-[11px] font-bold text-slate-900">
                 <span>Cashier: {order.user?.name || order.userName || 'Staff'}</span>
-                {order.tableNo && <span>Table: <strong>{order.tableNo}</strong></span>}
-                {order.riderName && <span>Rider: <strong>{order.riderName}</strong></span>}
+                {order.tableNo && (
+                  <span>
+                    Table: <strong>{order.tableNo}</strong>
+                  </span>
+                )}
+                {order.riderName && (
+                  <span>
+                    Rider: <strong>{order.riderName}</strong>
+                  </span>
+                )}
               </div>
               {(order.customer || order.customerName) && (
                 <div className="pt-1 border-t border-slate-300 text-[11px] font-bold space-y-0.5">
-                  <div>Customer: <strong>{order.customer?.name || order.customerName}</strong></div>
+                  <div>
+                    Customer: <strong>{order.customer?.name || order.customerName}</strong>
+                  </div>
                   {(order.customer?.phone || order.customerPhone) && (
                     <div>Phone: {order.customer?.phone || order.customerPhone}</div>
                   )}
                   {(order.customer?.address || order.customerAddress) && (
-                    <div className="break-words">Address: {order.customer?.address || order.customerAddress}</div>
+                    <div className="break-words">
+                      Address: {order.customer?.address || order.customerAddress}
+                    </div>
                   )}
                 </div>
               )}
@@ -111,7 +153,7 @@ export default function ThermalReceiptModal({
 
             {order.notes && (
               <div className="py-1.5 border-b border-dashed border-slate-500 text-[11px] font-bold text-slate-900 break-words">
-                Order Note: "{order.notes}"
+                Order Note: &quot;{order.notes}&quot;
               </div>
             )}
 
@@ -123,20 +165,23 @@ export default function ThermalReceiptModal({
                 <span className="text-right whitespace-nowrap w-14 shrink-0">Total</span>
               </div>
 
-              {order.items?.map((item: any, idx: number) => {
+              {order.items?.map((item, idx) => {
                 const itemQuantity = Number(item.quantity || 1);
                 const itemPrice = Number(item.unitPrice || 0);
-                const itemTotal = Number(item.total ?? item.totalPrice ?? (itemQuantity * itemPrice));
+                const itemTotal = Number(item.total ?? item.totalPrice ?? itemQuantity * itemPrice);
 
                 let rawName = displayProductName(item.productName || 'Item');
-                let size = item.sizeName || '';
-                let crust = item.crustName || '';
+                const size = item.sizeName || '';
+                const crust = item.crustName || '';
 
                 // Clean up duplicated category-flavor strings (e.g. "Urban Special Pizza - Urban Special" -> "Urban Special Pizza")
                 if (rawName.includes(' - ')) {
-                  const parts = rawName.split(' - ').map((s: string) => s.trim());
+                  const parts = rawName.split(' - ').map((s) => s.trim());
                   if (parts.length === 2) {
-                    if (parts[0].toLowerCase().includes(parts[1].toLowerCase()) || parts[1].toLowerCase().includes(parts[0].toLowerCase())) {
+                    if (
+                      parts[0].toLowerCase().includes(parts[1].toLowerCase()) ||
+                      parts[1].toLowerCase().includes(parts[0].toLowerCase())
+                    ) {
                       rawName = parts[0];
                     } else {
                       rawName = parts[1];
@@ -155,15 +200,21 @@ export default function ThermalReceiptModal({
                 }
 
                 const toppingsList = Array.isArray(item.toppings)
-                  ? item.toppings.map((t: any) => t.toppingName || t.name).filter(Boolean)
+                  ? item.toppings.map((t) => t.toppingName || t.name).filter(Boolean)
                   : [];
 
                 return (
                   <div key={item.id || item.cartId || idx} className="space-y-0.5">
                     <div className="flex items-baseline justify-between font-bold text-[12px] gap-1">
-                      <span className="flex-1 min-w-0 break-words leading-tight">{displayTitle}</span>
-                      <span className="text-right whitespace-nowrap px-1 font-mono">{itemQuantity} × {itemPrice}</span>
-                      <span className="text-right whitespace-nowrap w-14 shrink-0 font-mono">{itemTotal}</span>
+                      <span className="flex-1 min-w-0 break-words leading-tight">
+                        {displayTitle}
+                      </span>
+                      <span className="text-right whitespace-nowrap px-1 font-mono">
+                        {itemQuantity} × {itemPrice}
+                      </span>
+                      <span className="text-right whitespace-nowrap w-14 shrink-0 font-mono">
+                        {itemTotal}
+                      </span>
                     </div>
 
                     {crust && (
@@ -180,7 +231,7 @@ export default function ThermalReceiptModal({
 
                     {item.specialInstructions && (
                       <div className="text-[10px] text-slate-700 italic pl-1 break-words">
-                        Note: "{item.specialInstructions}"
+                        Note: &quot;{item.specialInstructions}&quot;
                       </div>
                     )}
                   </div>
@@ -214,7 +265,9 @@ export default function ThermalReceiptModal({
               )}
               <div className="flex justify-between items-center font-black text-[15px] border-t border-slate-500 pt-1.5 mt-1">
                 <span>Grand Total</span>
-                <span className="font-mono">{storeSettings.currency || 'Rs.'} {order.grandTotal ?? 0}</span>
+                <span className="font-mono">
+                  {storeSettings.currency || 'Rs.'} {order.grandTotal ?? 0}
+                </span>
               </div>
               <div className="flex justify-between items-center text-[11px] text-slate-900 font-bold pt-1">
                 <span>Payment Method</span>

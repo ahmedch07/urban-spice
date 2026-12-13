@@ -1,33 +1,70 @@
 import { NextResponse } from 'next/server';
-import { prisma } from '@/lib/prisma';
+import { errorMessage } from '@/lib/types';
+import {
+  collection,
+  fromDb,
+  groupBy,
+  newDoc,
+  toObjectId,
+  touched,
+  withTransaction,
+  type PizzaFlavorDoc,
+} from '@/lib/db';
 import { getCurrentUser } from '@/lib/auth';
+import { requireUser } from '@/lib/api-auth';
+import { createSafeAuditLog } from '@/app/api/products/_lib/audit';
+import { z } from 'zod';
+import { flag, money, objectId, optionalText, parseBody, requiredText } from '@/lib/validation';
 
-async function createSafeAuditLog(userId: string | undefined, userName: string | undefined, action: string, details: string) {
-  try {
-    const userExists = userId ? await prisma.user.findUnique({ where: { id: userId } }) : null;
-    await prisma.auditLog.create({
-      data: {
-        userId: userExists ? userId : null,
-        userName: userName || 'Admin',
-        action,
-        details,
-      },
-    });
-  } catch (err) {
-    console.warn('Audit log skipped:', err);
-  }
-}
+const flavorPricesSchema = z
+  .array(z.object({ sizeId: objectId('size id'), price: money('Price') }))
+  .max(20, 'Too many sizes');
+const createFlavorSchema = z.object({
+  name: requiredText('Flavor name', 80),
+  description: optionalText(1000),
+  image: optionalText(1000),
+  prices: flavorPricesSchema.default([]),
+});
+const updateFlavorSchema = z.object({
+  id: objectId('flavor id'),
+  name: requiredText('Flavor name', 80).optional(),
+  description: optionalText(1000),
+  image: optionalText(1000),
+  active: flag.optional(),
+  prices: flavorPricesSchema.optional(),
+});
 
 export async function GET() {
+  const auth = await requireUser();
+  if (!auth.ok) return auth.response;
+
   try {
-    const flavors = await prisma.pizzaFlavor.findMany({
-      include: {
-        flavorPrices: {
-          include: { size: true },
-        },
-      },
-      orderBy: { sortOrder: 'asc' },
-    });
+    const flavorDocs = await (
+      await collection('PizzaFlavor')
+    )
+      .find({})
+      .sort({ sortOrder: 1 })
+      .toArray();
+    const priceDocs = await (
+      await collection('PizzaFlavorPrice')
+    )
+      .find({ flavorId: { $in: flavorDocs.map((f) => f._id) } })
+      .toArray();
+    const sizeDocs = await (
+      await collection('PizzaSize')
+    )
+      .find({ _id: { $in: priceDocs.map((p) => p.sizeId) } })
+      .toArray();
+    const sizesById = new Map(sizeDocs.map((s) => [s._id.toHexString(), fromDb('PizzaSize', s)]));
+    const pricesByFlavor = groupBy(priceDocs, (p) => p.flavorId.toHexString());
+
+    const flavors = flavorDocs.map((f) => ({
+      ...fromDb('PizzaFlavor', f),
+      flavorPrices: (pricesByFlavor.get(f._id.toHexString()) ?? []).map((p) => ({
+        ...fromDb('PizzaFlavorPrice', p),
+        size: sizesById.get(p.sizeId.toHexString()) ?? null,
+      })),
+    }));
     return NextResponse.json({ flavors });
   } catch (error) {
     return NextResponse.json({ error: 'Failed to fetch flavors' }, { status: 500 });
@@ -41,32 +78,24 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
 
-    const body = await request.json();
-    const { name, description, image, prices } = body;
+    const parsed = await parseBody(request, createFlavorSchema);
+    if (!parsed.ok) return parsed.response;
+    const { name, description, image, prices } = parsed.data;
 
-    if (!name) {
-      return NextResponse.json({ error: 'Flavor name is required' }, { status: 400 });
-    }
-
-    const newFlavor = await prisma.pizzaFlavor.create({
-      data: {
-        name: name.trim(),
-        description: description ? description.trim() : null,
-        image: image ? image.trim() : null,
-      },
+    const newFlavor = newDoc('PizzaFlavor', {
+      name,
+      description: description || null,
+      image: image || null,
     });
+    await (await collection('PizzaFlavor')).insertOne(newFlavor);
 
-    if (prices && Array.isArray(prices)) {
+    if (prices.length > 0) {
+      // One insert per price, no transaction: a failure leaves earlier rows, as before.
+      const priceCol = await collection('PizzaFlavorPrice');
       for (const p of prices) {
-        if (p.sizeId && p.price !== undefined) {
-          await prisma.pizzaFlavorPrice.create({
-            data: {
-              flavorId: newFlavor.id,
-              sizeId: p.sizeId,
-              price: parseFloat(p.price),
-            },
-          });
-        }
+        await priceCol.insertOne(
+          newDoc('PizzaFlavorPrice', { flavorId: newFlavor._id, sizeId: p.sizeId, price: p.price }),
+        );
       }
     }
 
@@ -74,13 +103,16 @@ export async function POST(request: Request) {
       session.userId,
       session.name,
       'CREATE_PIZZA_FLAVOR',
-      `Created pizza flavor ${newFlavor.name}`
+      `Created pizza flavor ${newFlavor.name}`,
     );
 
-    return NextResponse.json({ success: true, flavor: newFlavor });
-  } catch (error: any) {
+    return NextResponse.json({ success: true, flavor: fromDb('PizzaFlavor', newFlavor) });
+  } catch (error) {
     console.error('Flavor create error:', error);
-    return NextResponse.json({ error: error?.message || 'Failed to create pizza flavor' }, { status: 500 });
+    return NextResponse.json(
+      { error: errorMessage(error, 'Failed to create pizza flavor') },
+      { status: 500 },
+    );
   }
 }
 
@@ -91,43 +123,41 @@ export async function PUT(request: Request) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
 
-    const body = await request.json();
-    const { id, name, description, image, active, prices } = body;
+    const parsed = await parseBody(request, updateFlavorSchema);
+    if (!parsed.ok) return parsed.response;
+    const { id, name, description, image, active, prices } = parsed.data;
 
-    if (!id) {
-      return NextResponse.json({ error: 'Flavor ID required' }, { status: 400 });
-    }
+    const flavorId = toObjectId(id);
+    if (!flavorId) throw new Error(`Malformed flavor id: ${id}`);
 
-    const updated = await prisma.pizzaFlavor.update({
-      where: { id },
-      data: {
-        name: name?.trim(),
-        description: description !== undefined ? description?.trim() : undefined,
-        image: image !== undefined ? image?.trim() : undefined,
-        active: active !== undefined ? Boolean(active) : undefined,
-      },
-    });
+    const data: Partial<PizzaFlavorDoc> = {
+      name,
+      description: description === undefined ? undefined : description || null,
+      image: image === undefined ? undefined : image || null,
+      active,
+    };
+    // Fields that were not sent are left unchanged.
+    const $set = Object.fromEntries(
+      Object.entries({ ...data, ...touched('PizzaFlavor') }).filter(
+        ([, value]) => value !== undefined,
+      ),
+    ) as Partial<PizzaFlavorDoc>;
 
-    if (prices && Array.isArray(prices)) {
+    const updated = await (
+      await collection('PizzaFlavor')
+    ).findOneAndUpdate({ _id: flavorId }, { $set }, { returnDocument: 'after' });
+    if (!updated) return NextResponse.json({ error: 'Flavor not found' }, { status: 404 });
+
+    if (prices && prices.length > 0) {
+      const priceCol = await collection('PizzaFlavorPrice');
       for (const p of prices) {
-        if (p.sizeId && p.price !== undefined) {
-          await prisma.pizzaFlavorPrice.upsert({
-            where: {
-              flavorId_sizeId: {
-                flavorId: id,
-                sizeId: p.sizeId,
-              },
-            },
-            create: {
-              flavorId: id,
-              sizeId: p.sizeId,
-              price: parseFloat(p.price),
-            },
-            update: {
-              price: parseFloat(p.price),
-            },
-          });
-        }
+        const sizeId = toObjectId(p.sizeId);
+        if (!sizeId) throw new Error(`Malformed size id: ${p.sizeId}`);
+        await priceCol.updateOne(
+          { flavorId, sizeId },
+          { $set: { price: p.price } },
+          { upsert: true },
+        );
       }
     }
 
@@ -135,12 +165,15 @@ export async function PUT(request: Request) {
       session.userId,
       session.name,
       'UPDATE_PIZZA_FLAVOR',
-      `Updated pizza flavor ${updated.name}`
+      `Updated pizza flavor ${updated.name}`,
     );
 
-    return NextResponse.json({ success: true, flavor: updated });
-  } catch (error: any) {
-    return NextResponse.json({ error: error?.message || 'Failed to update pizza flavor' }, { status: 500 });
+    return NextResponse.json({ success: true, flavor: fromDb('PizzaFlavor', updated) });
+  } catch (error) {
+    return NextResponse.json(
+      { error: errorMessage(error, 'Failed to update pizza flavor') },
+      { status: 500 },
+    );
   }
 }
 
@@ -156,17 +189,34 @@ export async function DELETE(request: Request) {
 
     if (!id) return NextResponse.json({ error: 'ID required' }, { status: 400 });
 
-    const deleted = await prisma.pizzaFlavor.delete({ where: { id } });
+    const flavorId = toObjectId(id);
+    if (!flavorId) throw new Error(`Malformed flavor id: ${id}`);
+
+    const deleted = await withTransaction(async (txn) => {
+      const doc = await (
+        await collection('PizzaFlavor')
+      ).findOneAndDelete({ _id: flavorId }, { session: txn });
+      if (!doc) throw new Error('No record was found for a delete.');
+      // PizzaFlavorPrice CASCADE, OrderItem.flavorId SET NULL.
+      await (await collection('PizzaFlavorPrice')).deleteMany({ flavorId }, { session: txn });
+      await (
+        await collection('OrderItem')
+      ).updateMany({ flavorId }, { $set: { flavorId: null } }, { session: txn });
+      return doc;
+    });
 
     await createSafeAuditLog(
       session.userId,
       session.name,
       'DELETE_PIZZA_FLAVOR',
-      `Deleted pizza flavor ${deleted.name}`
+      `Deleted pizza flavor ${deleted.name}`,
     );
 
     return NextResponse.json({ success: true });
-  } catch (error: any) {
-    return NextResponse.json({ error: error?.message || 'Failed to delete pizza flavor' }, { status: 500 });
+  } catch (error) {
+    return NextResponse.json(
+      { error: errorMessage(error, 'Failed to delete pizza flavor') },
+      { status: 500 },
+    );
   }
 }

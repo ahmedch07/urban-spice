@@ -2,8 +2,7 @@
 
 export const dynamic = 'force-dynamic';
 
-import { useEffect, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { useState, useSyncExternalStore } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
@@ -12,10 +11,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 
 const loginSchema = z.object({
-  email: z
-    .string()
-    .min(1, 'Email address is required')
-    .email('Please enter a valid email address'),
+  email: z.string().min(1, 'Email address is required').email('Please enter a valid email address'),
   password: z
     .string()
     .min(1, 'Password is required')
@@ -24,12 +20,13 @@ const loginSchema = z.object({
 
 type LoginFormValues = z.infer<typeof loginSchema>;
 
+const subscribeNoop = () => () => {};
+const readRoleParam = () => new URLSearchParams(window.location.search).get('role');
+const serverRoleParam = () => null;
+
 export default function LoginPage() {
-  const router = useRouter();
-  const [expectedRole, setExpectedRole] = useState<string | null>(null);
-  useEffect(() => {
-    setExpectedRole(new URLSearchParams(window.location.search).get('role'));
-  }, []);
+  // Read ?role= on the client only (null during SSR/hydration, as before).
+  const expectedRole = useSyncExternalStore(subscribeNoop, readRoleParam, serverRoleParam);
   const [serverError, setServerError] = useState('');
 
   const {
@@ -60,14 +57,9 @@ export default function LoginPage() {
         return;
       }
 
-      if (data.user) {
-        try {
-          localStorage.setItem('urban_spice_cached_user', JSON.stringify(data.user));
-        } catch {}
-      }
-
-      window.location.href = expectedRole === 'ADMIN' ? '/dashboard' : '/pos';
+      window.location.assign(expectedRole === 'ADMIN' ? '/dashboard' : '/pos');
     } catch (err) {
+      console.error('Login request failed', err);
       setServerError('Connection failed. Please check server.');
     }
   };
@@ -84,8 +76,16 @@ export default function LoginPage() {
             <Pizza className="w-9 h-9 text-slate-950" />
           </div>
           <div>
-            <h1 className="text-2xl font-extrabold text-slate-100 tracking-tight">Urban Spice Pizza</h1>
-            <p className="text-xs text-amber-400 font-semibold mt-1">{expectedRole === 'ADMIN' ? 'Admin Sign In' : expectedRole === 'CASHIER' ? 'Cashier Sign In' : 'POS & Management System'}</p>
+            <h1 className="text-2xl font-extrabold text-slate-100 tracking-tight">
+              Urban Spice Pizza
+            </h1>
+            <p className="text-xs text-amber-400 font-semibold mt-1">
+              {expectedRole === 'ADMIN'
+                ? 'Admin Sign In'
+                : expectedRole === 'CASHIER'
+                  ? 'Cashier Sign In'
+                  : 'POS & Management System'}
+            </p>
           </div>
         </div>
 
@@ -100,7 +100,9 @@ export default function LoginPage() {
         {/* Login Form */}
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
           <div>
-            <label className="block text-xs font-semibold text-slate-300 mb-1.5">Email Address</label>
+            <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+              Email Address
+            </label>
             <div className="relative">
               <Mail className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-500" />
               <Input

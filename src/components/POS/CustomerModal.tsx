@@ -3,20 +3,12 @@
 import { useState, useEffect } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import * as z from 'zod';
+import { customerQuickFormSchema, type CustomerQuickFormValues } from '@/lib/schemas/forms';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { X, UserPlus, AlertCircle } from 'lucide-react';
 import { CustomerItem } from '@/lib/types';
-
-const customerSchema = z.object({
-  name: z.string().min(1, 'Customer name is required'),
-  phone: z.string().min(1, 'Phone number is required').min(7, 'Please enter a valid phone number'),
-  address: z.string().optional(),
-});
-
-type CustomerFormValues = z.infer<typeof customerSchema>;
 
 interface CustomerModalProps {
   isOpen: boolean;
@@ -24,11 +16,7 @@ interface CustomerModalProps {
   onSelectCustomer: (customer: CustomerItem) => void;
 }
 
-export default function CustomerModal({
-  isOpen,
-  onClose,
-  onSelectCustomer,
-}: CustomerModalProps) {
+export default function CustomerModal({ isOpen, onClose, onSelectCustomer }: CustomerModalProps) {
   const [formError, setFormError] = useState('');
 
   const {
@@ -36,8 +24,8 @@ export default function CustomerModal({
     handleSubmit,
     reset,
     formState: { errors, isSubmitting },
-  } = useForm<CustomerFormValues>({
-    resolver: zodResolver(customerSchema),
+  } = useForm<CustomerQuickFormValues>({
+    resolver: zodResolver(customerQuickFormSchema),
     defaultValues: {
       name: '',
       phone: '',
@@ -45,6 +33,14 @@ export default function CustomerModal({
     },
   });
 
+  // Clear any previous error each time the modal opens.
+  const [wasOpen, setWasOpen] = useState(isOpen);
+  if (wasOpen !== isOpen) {
+    setWasOpen(isOpen);
+    if (isOpen) setFormError('');
+  }
+
+  // Reset the react-hook-form state (an external store) when the modal opens.
   useEffect(() => {
     if (isOpen) {
       reset({
@@ -52,11 +48,10 @@ export default function CustomerModal({
         phone: '',
         address: '',
       });
-      setFormError('');
     }
   }, [isOpen, reset]);
 
-  const onCreateCustomer = async (values: CustomerFormValues) => {
+  const onCreateCustomer = async (values: CustomerQuickFormValues) => {
     setFormError('');
 
     try {
@@ -102,7 +97,11 @@ export default function CustomerModal({
         </div>
 
         {/* Form */}
-        <form onSubmit={handleSubmit(onCreateCustomer, onInvalid)} className="p-5 space-y-4" noValidate>
+        <form
+          onSubmit={handleSubmit(onCreateCustomer, onInvalid)}
+          className="p-5 space-y-4"
+          noValidate
+        >
           {formError && (
             <div className="p-3 bg-red-500/10 border border-red-500/30 text-red-400 text-xs rounded-xl font-medium flex items-center space-x-2">
               <AlertCircle className="w-4 h-4 shrink-0" />
@@ -111,7 +110,9 @@ export default function CustomerModal({
           )}
 
           <div>
-            <label className="block text-xs font-semibold text-slate-300 mb-1">Customer Name *</label>
+            <label className="block text-xs font-semibold text-slate-300 mb-1">
+              Customer Name *
+            </label>
             <Input
               type="text"
               {...register('name')}
@@ -124,7 +125,9 @@ export default function CustomerModal({
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-slate-300 mb-1">Contact Phone *</label>
+            <label className="block text-xs font-semibold text-slate-300 mb-1">
+              Contact Phone *
+            </label>
             <Input
               type="text"
               {...register('phone')}
@@ -138,7 +141,9 @@ export default function CustomerModal({
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-slate-300 mb-1">Customer Address / Notes</label>
+            <label className="block text-xs font-semibold text-slate-300 mb-1">
+              Customer Address / Notes
+            </label>
             <Textarea
               rows={2}
               {...register('address')}
@@ -147,19 +152,11 @@ export default function CustomerModal({
           </div>
 
           <div className="flex items-center justify-end space-x-2 pt-3 border-t border-slate-800">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={onClose}
-            >
+            <Button type="button" variant="outline" onClick={onClose}>
               Cancel
             </Button>
 
-            <Button
-              type="submit"
-              variant="default"
-              disabled={isSubmitting}
-            >
+            <Button type="submit" variant="default" disabled={isSubmitting}>
               {isSubmitting ? 'Saving...' : 'Select Customer'}
             </Button>
           </div>

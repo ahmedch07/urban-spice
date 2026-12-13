@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getCurrentUser } from '@/lib/auth';
-import { prisma } from '@/lib/prisma';
+import { collection, newDoc } from '@/lib/db';
 import { isValidObjectId } from '@/lib/utils';
 
 export async function POST() {
@@ -8,14 +8,15 @@ export async function POST() {
     const user = await getCurrentUser();
     if (user) {
       try {
-        await prisma.auditLog.create({
-          data: {
+        const auditLogs = await collection('AuditLog');
+        await auditLogs.insertOne(
+          newDoc('AuditLog', {
             userId: isValidObjectId(user.userId) ? user.userId : null,
             userName: user.name,
             action: 'USER_LOGOUT',
             details: `User ${user.name} logged out.`,
-          },
-        });
+          }),
+        );
       } catch (auditErr) {
         console.warn('Logout audit log creation skipped:', auditErr);
       }

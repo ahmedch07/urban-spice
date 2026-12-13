@@ -119,11 +119,119 @@ export interface RestaurantTableItem {
   capacity: number;
   status: 'AVAILABLE' | 'OCCUPIED' | 'RESERVED';
   active: boolean;
-  activeOrder?: any | null;
+  activeOrder?: OrderRecord | null;
 }
 
 export type OrderType = 'DINE_IN' | 'TAKEAWAY' | 'DELIVERY';
 export type PaymentMethod = 'CASH' | 'CARD' | 'BANK' | 'ONLINE';
-export type OrderStatus = 'PENDING' | 'PREPARING' | 'READY' | 'OUT_FOR_DELIVERY' | 'COMPLETED' | 'CANCELLED' | 'REFUNDED';
+export type OrderStatus =
+  'PENDING' | 'PREPARING' | 'READY' | 'OUT_FOR_DELIVERY' | 'COMPLETED' | 'CANCELLED' | 'REFUNDED';
 export type PaymentStatus = 'UNPAID' | 'PAID' | 'PARTIAL';
 export type OrderSource = 'POS' | 'ONLINE';
+
+/* ------------------------------------------------------------------ */
+/* API response shapes (JSON-serialised, so dates arrive as strings).  */
+/* ------------------------------------------------------------------ */
+
+export interface OrderItemToppingRecord {
+  id: string;
+  toppingId?: string | null;
+  toppingName: string;
+  price: number;
+}
+
+export interface OrderItemRecord {
+  id: string;
+  productId?: string | null;
+  flavorId?: string | null;
+  sizeId?: string | null;
+  crustId?: string | null;
+  productName: string;
+  flavorName?: string | null;
+  sizeName?: string | null;
+  crustName?: string | null;
+  quantity: number;
+  unitPrice: number;
+  discount: number;
+  total: number;
+  specialInstructions?: string | null;
+  toppings?: OrderItemToppingRecord[];
+}
+
+export interface OrderRecord {
+  id: string;
+  invoiceNo: string;
+  customerId?: string | null;
+  customer?: CustomerItem | null;
+  riderId?: string | null;
+  rider?: RiderItem | null;
+  riderName?: string | null;
+  riderPhone?: string | null;
+  tableId?: string | null;
+  table?: Pick<RestaurantTableItem, 'id' | 'name' | 'number'> | null;
+  tableNo?: string | null;
+  userId: string;
+  user?: { id: string; name: string; email?: string } | null;
+  salesDayId?: string | null;
+  orderType: OrderType;
+  source: OrderSource;
+  status: OrderStatus;
+  paymentStatus: PaymentStatus;
+  subtotal: number;
+  discount: number;
+  discountType: 'FIXED' | 'PERCENTAGE';
+  tax: number;
+  deliveryFee: number;
+  otherFee: number;
+  grandTotal: number;
+  paymentMethod: PaymentMethod;
+  amountPaid: number;
+  change: number;
+  notes?: string | null;
+  createdAt: string;
+  updatedAt: string;
+  items: OrderItemRecord[];
+}
+
+export type StaffRole = 'ADMIN' | 'MANAGER' | 'CASHIER';
+
+export interface EmployeeRecord {
+  id: string;
+  name: string;
+  email: string;
+  phone?: string | null;
+  role: StaffRole;
+  active: boolean;
+  createdAt?: string;
+}
+
+export interface InventoryTransactionRecord {
+  id: string;
+  inventoryItemId: string;
+  type: 'ADD' | 'REMOVE' | 'ADJUSTMENT' | 'PURCHASE' | 'WASTE' | 'SALE_DEDUCTION';
+  quantity: number;
+  notes?: string | null;
+  createdBy?: string | null;
+  createdAt: string;
+}
+
+export interface InventoryItemRecord {
+  id: string;
+  name: string;
+  SKU: string;
+  unit: string;
+  currentStock: number;
+  minStock: number;
+  costPerUnit: number;
+  supplier?: string | null;
+  lastUpdated: string;
+  createdAt: string;
+  transactions?: InventoryTransactionRecord[];
+}
+
+/** Narrow an unknown caught value to a readable message. */
+export function errorMessage(error: unknown, fallback = 'Something went wrong'): string {
+  if (error instanceof Error && error.message) return error.message;
+  if (typeof error === 'string' && error) return error;
+  return fallback;
+}

@@ -1,11 +1,37 @@
 import { NextResponse } from 'next/server';
-import { prisma } from '@/lib/prisma';
+import {
+  collection,
+  fromDb,
+  newDoc,
+  toObjectId,
+  touched,
+  withTransaction,
+  type PizzaSizeDoc,
+} from '@/lib/db';
 import { getCurrentUser } from '@/lib/auth';
+import { requireUser } from '@/lib/api-auth';
+import { z } from 'zod';
+import { objectId, optionalCount, parseBody, requiredText } from '@/lib/validation';
+
+const createSizeSchema = z.object({
+  name: requiredText('Name', 40),
+  code: requiredText('Code', 10),
+  sortOrder: optionalCount('Sort order'),
+});
+const updateSizeSchema = z.object({
+  id: objectId('size id'),
+  name: requiredText('Name', 40).optional(),
+  code: requiredText('Code', 10).optional(),
+  sortOrder: optionalCount('Sort order'),
+});
 
 export async function GET() {
+  const auth = await requireUser();
+  if (!auth.ok) return auth.response;
+
   try {
-    const sizes = await prisma.pizzaSize.findMany({ orderBy: { sortOrder: 'asc' } });
-    return NextResponse.json({ sizes });
+    const sizes = await (await collection('PizzaSize')).find({}).sort({ sortOrder: 1 }).toArray();
+    return NextResponse.json({ sizes: sizes.map((s) => fromDb('PizzaSize', s)) });
   } catch (error) {
     return NextResponse.json({ error: 'Failed to fetch pizza sizes' }, { status: 500 });
   }
@@ -18,22 +44,18 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
 
-    const body = await request.json();
-    const { name, code, sortOrder } = body;
+    const parsed = await parseBody(request, createSizeSchema);
+    if (!parsed.ok) return parsed.response;
+    const { name, code, sortOrder } = parsed.data;
 
-    if (!name || !code) {
-      return NextResponse.json({ error: 'Name and Code are required' }, { status: 400 });
-    }
-
-    const newSize = await prisma.pizzaSize.create({
-      data: {
-        name: name.trim(),
-        code: code.trim().toUpperCase(),
-        sortOrder: parseInt(sortOrder || 0),
-      },
+    const newSize = newDoc('PizzaSize', {
+      name,
+      code: code.toUpperCase(),
+      sortOrder: sortOrder ?? 0,
     });
+    await (await collection('PizzaSize')).insertOne(newSize);
 
-    return NextResponse.json({ success: true, size: newSize });
+    return NextResponse.json({ success: true, size: fromDb('PizzaSize', newSize) });
   } catch (error) {
     return NextResponse.json({ error: 'Failed to create size' }, { status: 500 });
   }
@@ -46,23 +68,30 @@ export async function PUT(request: Request) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
 
-    const body = await request.json();
-    const { id, name, code, sortOrder } = body;
+    const parsed = await parseBody(request, updateSizeSchema);
+    if (!parsed.ok) return parsed.response;
+    const { id, name, code, sortOrder } = parsed.data;
+    const sizeId = toObjectId(id);
+    if (!sizeId) throw new Error(`Malformed size id: ${id}`);
 
-    if (!id) {
-      return NextResponse.json({ error: 'Size ID is required' }, { status: 400 });
-    }
+    const data: Partial<PizzaSizeDoc> = {
+      name,
+      code: code?.toUpperCase(),
+      sortOrder,
+    };
+    // Fields that were not sent are left unchanged.
+    const $set = Object.fromEntries(
+      Object.entries({ ...data, ...touched('PizzaSize') }).filter(
+        ([, value]) => value !== undefined,
+      ),
+    ) as Partial<PizzaSizeDoc>;
 
-    const updated = await prisma.pizzaSize.update({
-      where: { id },
-      data: {
-        name: name?.trim(),
-        code: code?.trim().toUpperCase(),
-        sortOrder: sortOrder !== undefined ? parseInt(sortOrder) : undefined,
-      },
-    });
+    const updated = await (
+      await collection('PizzaSize')
+    ).findOneAndUpdate({ _id: sizeId }, { $set }, { returnDocument: 'after' });
+    if (!updated) return NextResponse.json({ error: 'Size not found' }, { status: 404 });
 
-    return NextResponse.json({ success: true, size: updated });
+    return NextResponse.json({ success: true, size: fromDb('PizzaSize', updated) });
   } catch (error) {
     return NextResponse.json({ error: 'Failed to update size' }, { status: 500 });
   }
@@ -82,8 +111,22 @@ export async function DELETE(request: Request) {
       return NextResponse.json({ error: 'Size ID is required' }, { status: 400 });
     }
 
-    await prisma.pizzaSize.delete({
-      where: { id },
+    const sizeId = toObjectId(id);
+    if (!sizeId) throw new Error(`Malformed size id: ${id}`);
+
+    await withTransaction(async (txn) => {
+      const deleted = await (
+        await collection('PizzaSize')
+      ).findOneAndDelete({ _id: sizeId }, { session: txn });
+      if (!deleted) throw new Error('No record was found for a delete.');
+      // PizzaFlavorPrice CASCADE; OrderItem.sizeId and Recipe.sizeId SET NULL.
+      await (await collection('PizzaFlavorPrice')).deleteMany({ sizeId }, { session: txn });
+      await (
+        await collection('OrderItem')
+      ).updateMany({ sizeId }, { $set: { sizeId: null } }, { session: txn });
+      await (
+        await collection('Recipe')
+      ).updateMany({ sizeId }, { $set: { sizeId: null } }, { session: txn });
     });
 
     return NextResponse.json({ success: true, message: 'Size deleted successfully' });

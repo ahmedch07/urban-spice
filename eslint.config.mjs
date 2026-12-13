@@ -1,6 +1,7 @@
-import nextConfig from "eslint-config-next";
-import nextCoreWebVitals from "eslint-config-next/core-web-vitals";
-import nextTypeScript from "eslint-config-next/typescript";
+import nextConfig from 'eslint-config-next';
+import nextCoreWebVitals from 'eslint-config-next/core-web-vitals';
+import nextTypeScript from 'eslint-config-next/typescript';
+import prettierConfig from 'eslint-config-prettier/flat';
 
 const eslintConfig = [
   ...nextConfig,
@@ -8,18 +9,17 @@ const eslintConfig = [
   ...nextTypeScript,
   {
     rules: {
-      "@typescript-eslint/no-explicit-any": "off",
-      "@typescript-eslint/no-unused-vars": "off",
-      "@typescript-eslint/no-unused-expressions": "off",
-      "react/no-unescaped-entities": "off",
-      "@next/next/no-img-element": "off",
-      "@next/next/no-location-assign-relative-destination": "off",
-      "react-hooks/set-state-in-effect": "off",
-      "react-hooks/immutability": "off",
-      "react-hooks/incompatible-library": "off",
-      "react-hooks/exhaustive-deps": "off",
+      // Product/menu images are user-uploaded URLs of unknown dimensions;
+      // plain <img> is intentional until they are migrated to next/image.
+      '@next/next/no-img-element': 'off',
+      '@typescript-eslint/no-unused-vars': [
+        'warn',
+        { argsIgnorePattern: '^_', varsIgnorePattern: '^_', caughtErrors: 'none' },
+      ],
     },
   },
+  // Last: turn off stylistic rules that would fight Prettier.
+  prettierConfig,
 ];
 
 export default eslintConfig;

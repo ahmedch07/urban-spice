@@ -2,18 +2,22 @@ import { ColumnDef } from '@/components/ui/data-table';
 import { Button } from '@/components/ui/button';
 import { Eye } from 'lucide-react';
 import { formatCurrency, formatDate } from '@/lib/utils';
+import type { CustomerItem } from '@/lib/types';
 
-interface CustomerColumnsProps {
-  onOpenProfile: (customer: any) => void;
-  onEdit: (customer: any) => void;
-  onDelete: (customer: any) => void;
+/** Customer list rows (GET /api/pos/customers) also carry the last order date. */
+export type CustomerRow = CustomerItem & { lastOrder?: string | null };
+
+interface CustomerColumnsProps<T extends CustomerRow> {
+  onOpenProfile: (customer: T) => void;
+  onEdit: (customer: T) => void;
+  onDelete: (customer: T) => void;
 }
 
-export function getCustomerColumns({
+export function getCustomerColumns<T extends CustomerRow = CustomerRow>({
   onOpenProfile,
   onEdit,
   onDelete,
-}: CustomerColumnsProps): ColumnDef<any>[] {
+}: CustomerColumnsProps<T>): ColumnDef<T>[] {
   return [
     {
       header: 'Customer Name',
@@ -28,18 +32,12 @@ export function getCustomerColumns({
     {
       header: 'Address / Location',
       cell: (c) => (
-        <span className="text-slate-400 max-w-xs truncate block">
-          {c.address || '-'}
-        </span>
+        <span className="text-slate-400 max-w-xs truncate block">{c.address || '-'}</span>
       ),
     },
     {
       header: 'Total Orders',
-      cell: (c) => (
-        <span className="font-mono font-bold text-amber-400">
-          {c.totalOrders || 0}
-        </span>
-      ),
+      cell: (c) => <span className="font-mono font-bold text-amber-400">{c.totalOrders || 0}</span>,
     },
     {
       header: 'Total Spent',
@@ -71,11 +69,7 @@ export function getCustomerColumns({
             <Eye className="w-3.5 h-3.5" />
             <span>View</span>
           </Button>
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={() => onEdit(c)}
-          >
+          <Button variant="secondary" size="sm" onClick={() => onEdit(c)}>
             Edit
           </Button>
           <Button

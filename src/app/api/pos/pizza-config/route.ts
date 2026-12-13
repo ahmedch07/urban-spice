@@ -1,39 +1,53 @@
 import { NextResponse } from 'next/server';
-import { prisma } from '@/lib/prisma';
+import { collection, fromDb, groupBy, type PizzaFlavorPriceDoc } from '@/lib/db';
+import { requireUser } from '@/lib/api-auth';
 
-export async function GET() {
+/**
+ * Whole pizza configuration in one round trip.
+ *   GET /api/pos/pizza-config         → active items only (ordering screens)
+ *   GET /api/pos/pizza-config?all=1   → everything incl. inactive, flavor prices
+ *                                       with their size (management screens)
+ */
+export async function GET(request: Request) {
+  const auth = await requireUser();
+  if (!auth.ok) return auth.response;
+
+  const includeInactive = new URL(request.url).searchParams.get('all') === '1';
+  const activeOnly = includeInactive ? {} : { active: true };
+
   try {
-    const [flavors, sizes, crusts, toppings] = await Promise.all([
-      prisma.pizzaFlavor.findMany({
-        where: { active: true },
-        include: {
-          flavorPrices: {
-            select: {
-              sizeId: true,
-              price: true,
-            },
-          },
-        },
-        orderBy: { sortOrder: 'asc' },
-      }),
-      prisma.pizzaSize.findMany({
-        orderBy: { sortOrder: 'asc' },
-      }),
-      prisma.crust.findMany({
-        where: { active: true },
-        orderBy: { name: 'asc' },
-      }),
-      prisma.topping.findMany({
-        where: { active: true },
-        orderBy: { name: 'asc' },
-      }),
+    const [flavorDocs, sizeDocs, crustDocs, toppingDocs] = await Promise.all([
+      collection('PizzaFlavor').then((c) => c.find(activeOnly).sort({ sortOrder: 1 }).toArray()),
+      collection('PizzaSize').then((c) => c.find({}).sort({ sortOrder: 1 }).toArray()),
+      collection('Crust').then((c) => c.find(activeOnly).sort({ name: 1 }).toArray()),
+      collection('Topping').then((c) => c.find(activeOnly).sort({ name: 1 }).toArray()),
     ]);
+
+    const priceDocs = await (
+      await collection('PizzaFlavorPrice')
+    )
+      .find({ flavorId: { $in: flavorDocs.map((f) => f._id) } })
+      .toArray();
+    const pricesByFlavor = groupBy(priceDocs, (p) => p.flavorId.toHexString());
+
+    const sizes = sizeDocs.map((s) => fromDb('PizzaSize', s));
+    const sizesById = new Map(sizes.map((s) => [s.id, s]));
+
+    const formatPrice = (p: PizzaFlavorPriceDoc) =>
+      includeInactive
+        ? { ...fromDb('PizzaFlavorPrice', p), size: sizesById.get(p.sizeId.toHexString()) ?? null }
+        : { sizeId: p.sizeId.toHexString(), price: p.price };
+
+    const flavors = flavorDocs.map((f) => ({
+      ...fromDb('PizzaFlavor', f),
+      flavorPrices: (pricesByFlavor.get(f._id.toHexString()) ?? []).map(formatPrice),
+    }));
 
     return NextResponse.json({
       flavors,
       sizes,
-      crusts,
-      toppings,
+      crusts: crustDocs.map((c) => fromDb('Crust', c)),
+      toppings: toppingDocs.map((t) => fromDb('Topping', t)),
     });
   } catch (error) {
     console.error('Pizza config error:', error);

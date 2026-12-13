@@ -2,29 +2,34 @@ import { ColumnDef } from '@/components/ui/data-table';
 import { Button } from '@/components/ui/button';
 import { Pencil, Printer, Trash2 } from 'lucide-react';
 import { formatCurrency, formatDate } from '@/lib/utils';
+import type { OrderRecord } from '@/lib/types';
 
-interface OrderColumnsProps {
+interface OrderColumnsProps<T extends OrderRecord> {
   onUpdateStatus: (orderId: string, status: string) => void;
-  onOpenReceipt: (order: any) => void;
-  onEdit: (order: any) => void;
-  onDelete: (order: any) => void;
+  onOpenReceipt: (order: T) => void;
+  onEdit: (order: T) => void;
+  onDelete: (order: T) => void;
   canManage: boolean;
 }
 
-export function getOrderColumns({
+export function getOrderColumns<T extends OrderRecord = OrderRecord>({
   onUpdateStatus,
   onOpenReceipt,
   onEdit,
   onDelete,
   canManage,
-}: OrderColumnsProps): ColumnDef<any>[] {
+}: OrderColumnsProps<T>): ColumnDef<T>[] {
   return [
     {
       header: 'Invoice #',
       cell: (o) => (
         <div className="space-y-1">
           <span className="font-mono font-bold text-amber-400">{o.invoiceNo}</span>
-          {o.source === 'ONLINE' && <div className="w-fit rounded border border-sky-400/30 bg-sky-400/10 px-1.5 py-0.5 text-[9px] font-extrabold tracking-wider text-sky-300">ONLINE</div>}
+          {o.source === 'ONLINE' && (
+            <div className="w-fit rounded border border-sky-400/30 bg-sky-400/10 px-1.5 py-0.5 text-[9px] font-extrabold tracking-wider text-sky-300">
+              ONLINE
+            </div>
+          )}
         </div>
       ),
     },
@@ -45,18 +50,14 @@ export function getOrderColumns({
             {o.orderType === 'DINE_IN'
               ? 'Dine In'
               : o.orderType === 'DELIVERY'
-              ? 'Delivery'
-              : 'Takeaway'}
+                ? 'Delivery'
+                : 'Takeaway'}
           </span>
           {o.tableNo && (
-            <div className="text-[11px] font-bold text-amber-400 font-mono">
-              {o.tableNo}
-            </div>
+            <div className="text-[11px] font-bold text-amber-400 font-mono">{o.tableNo}</div>
           )}
           {o.riderName && (
-            <div className="text-[10px] font-bold text-sky-400 font-mono">
-              🏍 {o.riderName}
-            </div>
+            <div className="text-[10px] font-bold text-sky-400 font-mono">🏍 {o.riderName}</div>
           )}
         </div>
       ),
@@ -82,7 +83,7 @@ export function getOrderColumns({
       header: 'Items',
       cell: (o) => (
         <div className="text-slate-300 line-clamp-1 max-w-[200px] font-medium text-xs">
-          {o.items?.map((i: any) => `${i.quantity}x ${i.productName}`).join(', ')}
+          {o.items?.map((i) => `${i.quantity}x ${i.productName}`).join(', ')}
         </div>
       ),
     },
@@ -107,8 +108,8 @@ export function getOrderColumns({
             o.status === 'COMPLETED'
               ? 'text-emerald-400 border-emerald-500/30'
               : o.status === 'CANCELLED' || o.status === 'REFUNDED'
-              ? 'text-rose-400 border-rose-500/30'
-              : 'text-amber-400 border-amber-500/30'
+                ? 'text-rose-400 border-rose-500/30'
+                : 'text-amber-400 border-amber-500/30'
           }`}
         >
           <option value="PENDING">PENDING</option>
@@ -134,7 +135,12 @@ export function getOrderColumns({
       align: 'right',
       cell: (o) => (
         <div className="flex justify-end gap-1">
-          <Button variant="secondary" size="icon" onClick={() => onOpenReceipt(o)} title="Print Receipt">
+          <Button
+            variant="secondary"
+            size="icon"
+            onClick={() => onOpenReceipt(o)}
+            title="Print Receipt"
+          >
             <Printer className="w-3.5 h-3.5" />
           </Button>
           {canManage && (
@@ -143,7 +149,12 @@ export function getOrderColumns({
             </Button>
           )}
           {canManage && (
-            <Button variant="secondary" size="icon" onClick={() => onDelete(o)} title="Delete Order">
+            <Button
+              variant="secondary"
+              size="icon"
+              onClick={() => onDelete(o)}
+              title="Delete Order"
+            >
               <Trash2 className="w-3.5 h-3.5 text-rose-400" />
             </Button>
           )}
