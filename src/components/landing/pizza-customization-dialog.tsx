@@ -1,16 +1,15 @@
-import { X } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { X } from 'lucide-react';
+import { Button } from '@/components/ui/button';
 import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from "@/components/ui/select";
-import type { MenuData, Product } from "./types";
+} from '@/components/ui/select';
+import type { MenuData, Product } from './types';
 
-const formatMoney = (value: number) =>
-  `Rs. ${Math.round(value).toLocaleString()}`;
+const formatMoney = (value: number) => `Rs. ${Math.round(value).toLocaleString()}`;
 type PizzaCustomizationDialogProps = {
   product: Product;
   menu: MenuData;
@@ -60,6 +59,7 @@ export function PizzaCustomizationDialog(props: PizzaCustomizationDialogProps) {
             type="button"
             variant="ghost"
             size="icon"
+            className="rounded-full text-[#78001b] transition-colors hover:bg-[#4a0a18] hover:text-white focus-visible:ring-2 focus-visible:ring-[#78001b] active:scale-95"
             onClick={onClose}
             aria-label="Close customization"
           >
@@ -70,7 +70,7 @@ export function PizzaCustomizationDialog(props: PizzaCustomizationDialogProps) {
           <label className="block text-sm font-bold">
             Flavor
             <Select value={flavorId} onValueChange={onFlavorChange}>
-            <SelectTrigger className="mt-1 border-orange-200 bg-white text-[#32170e]">
+              <SelectTrigger className="mt-1 border-orange-200 bg-white text-[#32170e]">
                 <SelectValue placeholder="Choose a flavor" />
               </SelectTrigger>
               <SelectContent>
@@ -85,7 +85,7 @@ export function PizzaCustomizationDialog(props: PizzaCustomizationDialogProps) {
           <label className="block text-sm font-bold">
             Size
             <Select value={sizeId} onValueChange={onSizeChange}>
-            <SelectTrigger className="mt-1 border-orange-200 bg-white text-[#32170e]">
+              <SelectTrigger className="mt-1 border-orange-200 bg-white text-[#32170e]">
                 <SelectValue placeholder="Choose a size" />
               </SelectTrigger>
               <SelectContent>
@@ -100,10 +100,8 @@ export function PizzaCustomizationDialog(props: PizzaCustomizationDialogProps) {
           <label className="block text-sm font-bold">
             Crust
             <Select
-              value={crustId || "regular"}
-              onValueChange={(value) =>
-                onCrustChange(value === "regular" ? "" : value)
-              }
+              value={crustId || 'regular'}
+              onValueChange={(value) => onCrustChange(value === 'regular' ? '' : value)}
             >
               <SelectTrigger className="mt-1 border-orange-200 bg-white text-[#32170e]">
                 <SelectValue />
@@ -126,10 +124,12 @@ export function PizzaCustomizationDialog(props: PizzaCustomizationDialogProps) {
               <Button
                 key={topping.id}
                 type="button"
-                variant={
-                  toppingIds.includes(topping.id) ? "default" : "secondary"
+                variant={toppingIds.includes(topping.id) ? 'default' : 'secondary'}
+                className={
+                  toppingIds.includes(topping.id)
+                    ? 'h-auto min-h-10 justify-start whitespace-normal bg-orange-500 px-3 py-2 text-left text-[#32170e] hover:bg-orange-400'
+                    : 'h-auto min-h-10 justify-start whitespace-normal border border-orange-100 bg-white px-3 py-2 text-left text-[#6b3422] hover:bg-orange-50'
                 }
-                className={toppingIds.includes(topping.id) ? "h-auto min-h-10 justify-start whitespace-normal bg-orange-500 px-3 py-2 text-left text-[#32170e] hover:bg-orange-400" : "h-auto min-h-10 justify-start whitespace-normal border border-orange-100 bg-white px-3 py-2 text-left text-[#6b3422] hover:bg-orange-50"}
                 onClick={() => onToggleTopping(topping.id)}
               >
                 {topping.name} (+{formatMoney(topping.additionalPrice)})
@@ -137,7 +137,12 @@ export function PizzaCustomizationDialog(props: PizzaCustomizationDialogProps) {
             ))}
           </div>
         </fieldset>
-        <Button type="button" size="lg" className="mt-5 w-full bg-[#32170e] text-white hover:bg-[#572314]" onClick={onAdd}>
+        <Button
+          type="button"
+          size="lg"
+          className="mt-5 w-full bg-[#32170e] text-white hover:bg-[#572314]"
+          onClick={onAdd}
+        >
           Add pizza
         </Button>
       </section>

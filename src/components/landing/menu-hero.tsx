@@ -1,3 +1,19 @@
 export function MenuHero() {
-  return <section className="relative mb-10 overflow-hidden rounded-[2rem] bg-[#78001b] px-6 py-10 text-white shadow-xl shadow-rose-950/15 sm:px-10 sm:py-14"><div className="absolute -right-16 -top-24 h-72 w-72 rounded-full border-[32px] border-[#d7b56d]/20" /><div className="absolute -bottom-24 right-20 h-48 w-48 rounded-full bg-[#d7b56d]/15 blur-2xl" /><div className="relative max-w-xl"><p className="inline-flex rounded-full border border-[#d7b56d]/35 bg-[#d7b56d]/15 px-3 py-1 text-[10px] font-black uppercase tracking-[0.2em] text-[#f4dda3]">The Urban Spice kitchen</p><h1 className="mt-5 text-4xl font-black leading-[0.98] tracking-tight sm:text-6xl">Big flavour.<br /><span className="text-[#d7b56d]">Zero compromise.</span></h1><p className="mt-5 max-w-md text-sm leading-6 text-rose-100/85 sm:text-base">Handmade favourites, bold ingredients, and your next great meal—delivered fresh.</p></div></section>;
+  return (
+    <section className="mb-10 rounded-3xl bg-[#78001b] px-6 py-12 text-white sm:px-12 sm:py-16">
+      <div className="max-w-2xl">
+        <h1 className="text-xs font-bold uppercase tracking-[0.14em] text-[#e6c987]">
+          Urban Spice · Pizza, burgers &amp; wings
+        </h1>
+        <p className="mt-4 text-4xl font-black leading-[1.05] tracking-tight sm:text-6xl">
+          Big flavour.
+          <br />
+          <span className="text-[#e6c987]">Zero compromise.</span>
+        </p>
+        <p className="mt-6 max-w-md border-t border-white/15 pt-6 text-base leading-7 text-white/75">
+          Handmade favourites, bold ingredients, and your next great meal—delivered fresh.
+        </p>
+      </div>
+    </section>
+  );
 }

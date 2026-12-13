@@ -1,24 +1,46 @@
 import { NextResponse } from 'next/server';
-import { prisma } from '@/lib/prisma';
+import type { Filter } from 'mongodb';
+import { errorMessage } from '@/lib/types';
+import {
+  collection,
+  fromDb,
+  isDuplicateKeyError,
+  newDoc,
+  toObjectId,
+  touched,
+  withTransaction,
+  type RiderDoc,
+} from '@/lib/db';
 import { getCurrentUser } from '@/lib/auth';
 import { isValidObjectId } from '@/lib/utils';
+import { requireUser } from '@/lib/api-auth';
+import { flag, objectId, parseBody } from '@/lib/validation';
+import { riderFormSchema } from '@/lib/schemas/forms';
 
-const db: any = prisma;
+/** Partial update: any rider field, plus the active toggle. */
+const updateRiderSchema = riderFormSchema
+  .partial()
+  .extend({ id: objectId('rider id'), active: flag.optional() });
+
+const NOT_FOUND = 'Rider not found.';
+const PHONE_TAKEN = 'A rider with this phone number already exists.';
 
 export async function GET(request: Request) {
+  const auth = await requireUser();
+  if (!auth.ok) return auth.response;
+
   try {
     const { searchParams } = new URL(request.url);
     const all = searchParams.get('all') === 'true';
 
-    const whereClause: any = {};
+    const whereClause: Filter<RiderDoc> = {};
     if (!all) {
       whereClause.active = true;
     }
 
-    const riders = await db.rider.findMany({
-      where: whereClause,
-      orderBy: { name: 'asc' },
-    });
+    const ridersCollection = await collection('Rider');
+    const docs = await ridersCollection.find(whereClause).sort({ name: 1 }).toArray();
+    const riders = docs.map((doc) => fromDb('Rider', doc));
 
     return NextResponse.json({ riders });
   } catch (error) {
@@ -34,34 +56,39 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 403 });
     }
 
-    const body = await request.json();
-    const { name, phone, vehicleNo } = body;
+    const parsed = await parseBody(request, riderFormSchema);
+    if (!parsed.ok) return parsed.response;
+    const { name, phone, vehicleNo } = parsed.data;
 
-    if (!name || !phone) {
-      return NextResponse.json({ error: 'Name and phone are required' }, { status: 400 });
-    }
-
-    const existingRider = await db.rider.findUnique({
-      where: { phone: phone.trim() },
-    });
+    const riders = await collection('Rider');
+    const existingRider = await riders.findOne({ phone }, { projection: { _id: 1 } });
 
     if (existingRider) {
-      return NextResponse.json({ error: 'A rider with this phone number already exists' }, { status: 400 });
+      return NextResponse.json(
+        { error: 'A rider with this phone number already exists' },
+        { status: 400 },
+      );
     }
 
-    const rider = await db.rider.create({
-      data: {
-        name: name.trim(),
-        phone: phone.trim(),
-        vehicleNo: vehicleNo ? vehicleNo.trim() : null,
-        active: true,
-      },
+    const doc = newDoc('Rider', {
+      name,
+      phone,
+      vehicleNo: vehicleNo || null,
+      active: true,
     });
+    await riders.insertOne(doc);
+    const rider = fromDb('Rider', doc);
 
     return NextResponse.json({ success: true, rider });
-  } catch (error: any) {
+  } catch (error) {
     console.error('Create rider error:', error);
-    return NextResponse.json({ error: error?.message || 'Failed to create delivery rider' }, { status: 500 });
+    if (isDuplicateKeyError(error)) {
+      return NextResponse.json({ error: PHONE_TAKEN }, { status: 409 });
+    }
+    return NextResponse.json(
+      { error: errorMessage(error, 'Failed to create delivery rider') },
+      { status: 500 },
+    );
   }
 }
 
@@ -72,28 +99,39 @@ export async function PUT(request: Request) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 403 });
     }
 
-    const body = await request.json();
-    const { id, name, phone, vehicleNo, active } = body;
+    const parsed = await parseBody(request, updateRiderSchema);
+    if (!parsed.ok) return parsed.response;
+    const { id, name, phone, vehicleNo, active } = parsed.data;
+    const riderId = toObjectId(id);
+    if (!riderId) return NextResponse.json({ error: 'Invalid rider ID' }, { status: 400 });
 
-    if (!id || !isValidObjectId(id)) {
-      return NextResponse.json({ error: 'Invalid rider ID' }, { status: 400 });
+    const updateData: Partial<RiderDoc> = { ...touched('Rider') };
+    if (name !== undefined) updateData.name = name;
+    if (phone !== undefined) updateData.phone = phone;
+    if (vehicleNo !== undefined) updateData.vehicleNo = vehicleNo || null;
+    if (active !== undefined) updateData.active = active;
+
+    const riders = await collection('Rider');
+    const updated = await riders.findOneAndUpdate(
+      { _id: riderId },
+      { $set: updateData },
+      { returnDocument: 'after' },
+    );
+    if (!updated) {
+      return NextResponse.json({ error: NOT_FOUND }, { status: 404 });
     }
-
-    const updateData: any = {};
-    if (name !== undefined) updateData.name = name.trim();
-    if (phone !== undefined) updateData.phone = phone.trim();
-    if (vehicleNo !== undefined) updateData.vehicleNo = vehicleNo ? vehicleNo.trim() : null;
-    if (active !== undefined) updateData.active = Boolean(active);
-
-    const rider = await db.rider.update({
-      where: { id },
-      data: updateData,
-    });
+    const rider = fromDb('Rider', updated);
 
     return NextResponse.json({ success: true, rider });
-  } catch (error: any) {
+  } catch (error) {
     console.error('Update rider error:', error);
-    return NextResponse.json({ error: error?.message || 'Failed to update delivery rider' }, { status: 500 });
+    if (isDuplicateKeyError(error)) {
+      return NextResponse.json({ error: PHONE_TAKEN }, { status: 409 });
+    }
+    return NextResponse.json(
+      { error: errorMessage(error, 'Failed to update delivery rider') },
+      { status: 500 },
+    );
   }
 }
 
@@ -107,15 +145,30 @@ export async function DELETE(request: Request) {
     const { searchParams } = new URL(request.url);
     const id = searchParams.get('id');
 
-    if (!id || !isValidObjectId(id)) {
+    const riderId = isValidObjectId(id) ? toObjectId(id) : null;
+    if (!id || !riderId) {
       return NextResponse.json({ error: 'Invalid rider ID' }, { status: 400 });
     }
 
-    await db.rider.delete({ where: { id } });
+    const deleted = await withTransaction(async (tx) => {
+      const riders = await collection('Rider');
+      const rider = await riders.findOneAndDelete({ _id: riderId }, { session: tx });
+      if (!rider) return null;
+      // Order.riderId: ON DELETE SET NULL
+      const orders = await collection('Order');
+      await orders.updateMany({ riderId: rider._id }, { $set: { riderId: null } }, { session: tx });
+      return rider;
+    });
+    if (!deleted) {
+      return NextResponse.json({ error: NOT_FOUND }, { status: 404 });
+    }
 
     return NextResponse.json({ success: true, message: 'Delivery rider deleted successfully' });
-  } catch (error: any) {
+  } catch (error) {
     console.error('Delete rider error:', error);
-    return NextResponse.json({ error: error?.message || 'Failed to delete delivery rider' }, { status: 500 });
+    return NextResponse.json(
+      { error: errorMessage(error, 'Failed to delete delivery rider') },
+      { status: 500 },
+    );
   }
 }

@@ -37,7 +37,6 @@ export default function ProductGrid({
   onConfigureDrinks,
   onOpenPizzaModalWithCategory,
 }: ProductGridProps) {
-
   // Main Category Cards Configuration
   const categoryCards = [
     {
@@ -185,7 +184,7 @@ export default function ProductGrid({
 
   const displayCards = categoryCards.map((card) => {
     const category = categories.find(
-      (item) => item.slug === card.slug || item.name.toLowerCase() === card.name.toLowerCase()
+      (item) => item.slug === card.slug || item.name.toLowerCase() === card.name.toLowerCase(),
     );
     const directProduct = getDirectProduct(card);
     const cardProducts = directProduct
@@ -209,7 +208,7 @@ export default function ProductGrid({
   // Helper to find DB category ID by slug or name
   const findCategoryId = (slugOrName: string) => {
     const match = categories.find(
-      (c) => c.slug === slugOrName || c.name.toLowerCase() === slugOrName.toLowerCase()
+      (c) => c.slug === slugOrName || c.name.toLowerCase() === slugOrName.toLowerCase(),
     );
     return match ? match.id : 'all';
   };
@@ -262,12 +261,14 @@ export default function ProductGrid({
                   } else if (card.directProductName) {
                     const product = getDirectProduct(card);
                     if (product) {
-                      card.directProductName === 'Loaded Fries'
-                        ? onConfigureLoadedFries(product)
-                        : onSelectProduct(product);
+                      if (card.directProductName === 'Loaded Fries') {
+                        onConfigureLoadedFries(product);
+                      } else {
+                        onSelectProduct(product);
+                      }
                     }
                   } else {
-                    onSelectCategory && onSelectCategory(categoryId);
+                    onSelectCategory?.(categoryId);
                   }
                 }}
                 className={`px-3.5 py-2 rounded-xl text-xs font-extrabold whitespace-nowrap transition-all flex items-center space-x-1.5 shrink-0 ${
@@ -301,9 +302,11 @@ export default function ProductGrid({
                   } else if (card.directProductName) {
                     const product = getDirectProduct(card);
                     if (product) {
-                      card.directProductName === 'Loaded Fries'
-                        ? onConfigureLoadedFries(product)
-                        : onSelectProduct(product);
+                      if (card.directProductName === 'Loaded Fries') {
+                        onConfigureLoadedFries(product);
+                      } else {
+                        onSelectProduct(product);
+                      }
                     }
                   } else {
                     const catId = findCategoryId(card.slug || card.name);
@@ -315,7 +318,11 @@ export default function ProductGrid({
                 <div className="flex items-start justify-between">
                   <div className="w-12 h-12 rounded-xl bg-slate-950/40 text-white text-2xl flex items-center justify-center backdrop-blur shadow-inner">
                     {card.image ? (
-                      <img src={card.image} alt={card.name} className="w-full h-full object-cover" />
+                      <img
+                        src={card.image}
+                        alt={card.name}
+                        className="w-full h-full object-cover"
+                      />
                     ) : (
                       card.icon
                     )}
@@ -336,11 +343,19 @@ export default function ProductGrid({
 
                 <div className="flex items-center justify-between pt-3 border-t border-white/20">
                   <div>
-                    <span className="text-[10px] text-white/70 uppercase font-semibold block">Starting From</span>
-                    <span className="text-sm font-black text-white font-mono">{card.fromPrice}</span>
+                    <span className="text-[10px] text-white/70 uppercase font-semibold block">
+                      Starting From
+                    </span>
+                    <span className="text-sm font-black text-white font-mono">
+                      {card.fromPrice}
+                    </span>
                   </div>
                   <button className="px-3 py-1.5 bg-slate-950/80 text-white font-extrabold text-xs rounded-xl shadow group-hover:bg-slate-950 group-hover:scale-105 transition-all">
-                    {card.isPizza || card.id === 'cat-beverages' ? 'Configure →' : card.directProductName || card.id === 'cat-dip-sauce' ? '+ Add to Bill' : 'View Items →'}
+                    {card.isPizza || card.id === 'cat-beverages'
+                      ? 'Configure →'
+                      : card.directProductName || card.id === 'cat-dip-sauce'
+                        ? '+ Add to Bill'
+                        : 'View Items →'}
                   </button>
                 </div>
               </div>
@@ -353,7 +368,9 @@ export default function ProductGrid({
           {products.length === 0 ? (
             <div className="h-64 flex flex-col items-center justify-center text-slate-500 space-y-2">
               <Package className="w-12 h-12 stroke-1 text-slate-600" />
-              <p className="text-sm font-semibold">Is category ya search query mein koi item nahi mila</p>
+              <p className="text-sm font-semibold">
+                Is category ya search query mein koi item nahi mila
+              </p>
               <button
                 onClick={() => onSelectCategory && onSelectCategory('all')}
                 className="px-3 py-1.5 bg-slate-900 border border-slate-800 text-amber-400 font-bold text-xs rounded-xl"
@@ -370,7 +387,7 @@ export default function ProductGrid({
                     if (product.isPizza) {
                       onOpenPizzaModalWithCategory(
                         product.category?.name || 'Urban Pizza',
-                        displayProductName(product.name)
+                        displayProductName(product.name),
                       );
                     } else if (product.category?.slug === 'pasta') {
                       onConfigurePasta(product);
@@ -430,13 +447,21 @@ export default function ProductGrid({
 
                   <div className="flex items-center justify-between mt-3 pt-2 border-t border-slate-800/60">
                     <div>
-                      <span className="text-xs text-slate-500 block text-[9px] uppercase font-semibold">Price</span>
+                      <span className="text-xs text-slate-500 block text-[9px] uppercase font-semibold">
+                        Price
+                      </span>
                       <span className="text-xs font-black text-amber-400 font-mono">
                         {formatCurrency(product.basePrice)}
                       </span>
                     </div>
                     <button className="px-2.5 py-1.5 rounded-lg bg-amber-500/10 group-hover:bg-amber-500 text-amber-400 group-hover:text-slate-950 text-xs font-black transition-all flex items-center space-x-1 shadow">
-                      <span>{product.isPizza || product.name === 'Loaded Fries' || ['pasta', 'sandwiches', 'burgers'].includes(product.category?.slug || '') ? 'Configure' : '+ Add'}</span>
+                      <span>
+                        {product.isPizza ||
+                        product.name === 'Loaded Fries' ||
+                        ['pasta', 'sandwiches', 'burgers'].includes(product.category?.slug || '')
+                          ? 'Configure'
+                          : '+ Add'}
+                      </span>
                     </button>
                   </div>
                 </div>

@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 import { verifyJWT } from '@/lib/jwt';
+import { PRIVATE_PATHS } from '@/lib/site';
 
 const adminOnlyRoutes = [
   '/products',
@@ -22,7 +23,7 @@ const protectedRoutes = [
   ...adminOnlyRoutes,
 ];
 
-export async function middleware(request: NextRequest) {
+export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
   const token = request.cookies.get('token')?.value;
 
@@ -36,13 +37,12 @@ export async function middleware(request: NextRequest) {
     return NextResponse.redirect(new URL('/pos', request.url));
   }
 
-  const isProtectedRoute = protectedRoutes.some((route) =>
-    pathname.startsWith(route)
-  );
+  const isProtectedRoute = protectedRoutes.some((route) => pathname.startsWith(route));
 
   if (pathname === '/admin' && token) {
     const payload = await verifyJWT(token);
-    if (payload?.role === 'ADMIN' || payload?.role === 'MANAGER') return NextResponse.redirect(new URL('/dashboard', request.url));
+    if (payload?.role === 'ADMIN' || payload?.role === 'MANAGER')
+      return NextResponse.redirect(new URL('/dashboard', request.url));
   }
   if (pathname === '/cashier' && token) {
     const payload = await verifyJWT(token);
@@ -63,9 +63,7 @@ export async function middleware(request: NextRequest) {
     }
 
     // CASHIER accessing Admin-only routes is restricted to /pos
-    const isAdminRoute = adminOnlyRoutes.some((route) =>
-      pathname.startsWith(route)
-    );
+    const isAdminRoute = adminOnlyRoutes.some((route) => pathname.startsWith(route));
 
     if (isAdminRoute && payload.role !== 'ADMIN' && payload.role !== 'MANAGER') {
       return NextResponse.redirect(new URL('/pos', request.url));
@@ -80,7 +78,12 @@ export async function middleware(request: NextRequest) {
     }
   }
 
-  return NextResponse.next();
+  const response = NextResponse.next();
+  // Staff screens must never show up in search results.
+  if (PRIVATE_PATHS.some((route) => pathname === route || pathname.startsWith(`${route}/`))) {
+    response.headers.set('X-Robots-Tag', 'noindex, nofollow');
+  }
+  return response;
 }
 
 export const config = {

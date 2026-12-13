@@ -1,4 +1,5 @@
 # Urban Spice — Point of Sale (POS) & Restaurant Management System
+
 ## Complete Technical, Functional & Operational Documentation (Cloud-Deployed Architecture)
 
 ---
@@ -6,11 +7,13 @@
 ## 1. Executive Overview
 
 ### What is Urban Spice?
+
 **Urban Spice** is a full-stack, enterprise-grade **Point of Sale (POS), Kitchen Display (KDS), Table Management, Inventory, and Restaurant Management System** built specifically for high-volume pizza parlors, fast-food outlets, and dine-in/takeaway restaurants.
 
-The platform is designed around the real-world operational workflows of **Urban Spice Pizza & Restaurant** (located at *180 F, Near Klash Park, Millat Town, Faisalabad*), providing a frictionless point of sale terminal, dine-in table status tracking, kitchen queue management, multi-tier pricing matrices for pizzas of varying sizes, customer relationship management (CRM), raw material stock tracking, financial analytics, and store customization.
+The platform is designed around the real-world operational workflows of **Urban Spice Pizza & Restaurant** (located at _180 F, Near Klash Park, Millat Town, Faisalabad_), providing a frictionless point of sale terminal, dine-in table status tracking, kitchen queue management, multi-tier pricing matrices for pizzas of varying sizes, customer relationship management (CRM), raw material stock tracking, financial analytics, and store customization.
 
 ### Primary Capabilities & Core Purpose
+
 - **Cloud-Hosted Database:** Connects to MongoDB Atlas for reliable cloud database access, deployed via Vercel.
 - **Dine-In Table Management:** Real-time visual table selector with status indicators (`AVAILABLE`, `OCCUPIED`, `RESERVED`), seat capacity, and open tab bill previews.
 - **Open Table Orders (Hold Tab to KDS):** Waiters/cashiers can send dine-in food to the kitchen immediately upon ordering before collecting payment.
@@ -30,19 +33,20 @@ The platform is designed around the real-world operational workflows of **Urban 
 ## 2. Technology Stack & Architecture
 
 ### Core Stack
-| Layer | Technology | Version | Purpose |
-| :--- | :--- | :--- | :--- |
-| **Framework** | Next.js (App Router) | 16.x | Fullstack React framework with SSR and Route Handlers |
-| **UI Library** | React | 19.x | Component lifecycle and reactive state |
-| **Database** | MongoDB Atlas | 6.x+ (Cloud) | Cloud-hosted document database via MongoDB Atlas |
-| **ORM** | Prisma ORM | 6.x | Native schema modeling, migrations, and database queries |
-| **Styling** | Tailwind CSS | 3.4.x | Dark-mode tailored styling with responsive design |
-| **Language** | TypeScript | 5.7.x | Static typing across server actions, APIs, and client UI |
-| **Icons** | Lucide React | 0.475+ | Streamlined iconography |
-| **Forms & Validation** | React Hook Form + Zod | 7.x / 3.x | Schema-driven client and server-side validation |
-| **Authentication** | JWT (`jose`) + `bcryptjs` | 6.x / 3.x | Cookie-based stateless local authentication & password hashing |
-| **Media Management** | Cloudinary | 2.x | Cloud-based image upload, storage, and CDN delivery |
-| **Toast Notifications** | Sonner | 2.x | High-performance toast alerts |
+
+| Layer                   | Technology                         | Version      | Purpose                                                         |
+| :---------------------- | :--------------------------------- | :----------- | :-------------------------------------------------------------- |
+| **Framework**           | Next.js (App Router)               | 16.x         | Fullstack React framework with SSR and Route Handlers           |
+| **UI Library**          | React                              | 19.x         | Component lifecycle and reactive state                          |
+| **Database**            | MongoDB Atlas                      | 6.x+ (Cloud) | Cloud-hosted document database via MongoDB Atlas                |
+| **Database driver**     | MongoDB Node.js driver (`mongodb`) | 6.x          | Direct queries; collection types live in `src/lib/db/schema.ts` |
+| **Styling**             | Tailwind CSS                       | 3.4.x        | Dark-mode tailored styling with responsive design               |
+| **Language**            | TypeScript                         | 5.7.x        | Static typing across server actions, APIs, and client UI        |
+| **Icons**               | Lucide React                       | 0.475+       | Streamlined iconography                                         |
+| **Forms & Validation**  | React Hook Form + Zod              | 7.x / 3.x    | Schema-driven client and server-side validation                 |
+| **Authentication**      | JWT (`jose`) + `bcryptjs`          | 6.x / 3.x    | Cookie-based stateless local authentication & password hashing  |
+| **Media Management**    | Cloudinary                         | 2.x          | Cloud-based image upload, storage, and CDN delivery             |
+| **Toast Notifications** | Sonner                             | 2.x          | High-performance toast alerts                                   |
 
 ---
 
@@ -51,12 +55,12 @@ The platform is designed around the real-world operational workflows of **Urban 
 ```
 urban-spice/
 ├── .env.example                  # Local environment configuration template
-├── package.json                  # Dependencies, build scripts & Prisma commands
+├── package.json                  # Dependencies, build scripts & database commands
 ├── tsconfig.json                 # TypeScript compiler configuration
 ├── tailwind.config.ts            # Tailwind styling tokens and animations
-├── prisma/
-│   ├── schema.prisma             # MongoDB database schema and model definitions
-│   └── seed.ts                   # Official database initialization & menu seed script
+├── scripts/
+│   ├── ensure-indexes.ts         # Creates the unique indexes (npm run db:indexes)
+│   └── seed.ts                   # Database initialization & menu seed script
 └── src/
     ├── middleware.ts             # Route protection and role-based redirect engine
     ├── app/
@@ -111,7 +115,7 @@ urban-spice/
     └── lib/
         ├── auth.ts               # Server session extraction helper
         ├── jwt.ts                # Stateless JWT sign/verify engine
-        ├── prisma.ts             # Global singleton Prisma client
+        ├── db/                   # MongoDB client, collection types (schema.ts), helpers, order loader
         ├── types.ts              # System-wide TypeScript interface definitions
         └── utils.ts              # Formatting utilities (currency, dates, invoices, styles)
 ```
@@ -134,12 +138,15 @@ stateDiagram-v2
 ## 5. Vercel Deployment Guide
 
 ### Prerequisites
+
 - **Node.js**: v18.18.0 or v20+ / v22+
 - **Package Manager**: `npm`
 - **Database**: MongoDB Atlas cluster (cloud-hosted)
 
 ### Step 1: Configure Environment Variables
+
 Set these environment variables in your Vercel dashboard:
+
 ```env
 DATABASE_URL="mongodb+srv://<username>:<password>@<cluster>.mongodb.net/urban-spice?retryWrites=true&w=majority"
 JWT_SECRET="your-jwt-secret-here"
@@ -149,12 +156,15 @@ CLOUDINARY_API_SECRET="your-api-secret"
 ```
 
 ### Step 2: Seed Database
+
 After first deployment, run the seed script locally with your production `DATABASE_URL`:
+
 ```bash
 npm run db:seed
 ```
 
 #### Default Staff Credentials:
+
 - **Administrator Account:**
   - **Email:** `admin@urbanspice.com`
   - **Password:** `admin123`
@@ -173,5 +183,5 @@ npm run db:seed
    - **Destination:** Select your thermal receipt printer.
    - **Paper size:** Set to `80mm x 297mm` or `Roll 80mm / 58mm`.
    - **Margins:** Set to `None` or `Minimum`.
-   - **Options:** Uncheck *Headers and footers*, check *Background graphics*.
+   - **Options:** Uncheck _Headers and footers_, check _Background graphics_.
 3. When an order completes, click **Print Receipt** to immediately print the ticket.

@@ -69,12 +69,7 @@ export function DeleteConfirmModal({
         )}
 
         <div className="flex items-center justify-center space-x-3 pt-2">
-          <Button
-            type="button"
-            variant="outline"
-            onClick={onClose}
-            disabled={isLoading}
-          >
+          <Button type="button" variant="outline" onClick={onClose} disabled={isLoading}>
             {cancelText}
           </Button>
           <Button

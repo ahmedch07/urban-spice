@@ -1,7 +1,41 @@
-import { Button } from "@/components/ui/button";
+import { cn } from '@/lib/utils';
 
-type CategoryFilterProps = { categories: Array<{ id: string; name: string }>; selectedCategory: string; onSelect: (categoryId: string) => void };
+type CategoryFilterProps = {
+  categories: Array<{ id: string; name: string }>;
+  selectedCategory: string;
+  onSelect: (categoryId: string) => void;
+};
 
 export function CategoryFilter({ categories, selectedCategory, onSelect }: CategoryFilterProps) {
-  return <div className="mb-6 flex gap-2 overflow-auto pb-3" aria-label="Menu categories"><Button type="button" className={selectedCategory === "all" ? "h-9 shrink-0 rounded-full bg-orange-500 px-4 text-[#32170e] shadow-sm hover:bg-orange-400" : "h-9 shrink-0 rounded-full border border-orange-200 bg-white px-4 text-[#6b3422] shadow-sm hover:bg-orange-50"} onClick={() => onSelect("all")}>All menu</Button>{categories.map((category) => <Button key={category.id} type="button" className={selectedCategory === category.id ? "h-9 shrink-0 rounded-full bg-orange-500 px-4 text-[#32170e] shadow-sm hover:bg-orange-400" : "h-9 shrink-0 rounded-full border border-orange-200 bg-white px-4 text-[#6b3422] shadow-sm hover:bg-orange-50"} onClick={() => onSelect(category.id)}>{category.name}</Button>)}</div>;
+  const options = [{ id: 'all', name: 'All menu' }, ...categories];
+
+  return (
+    <div
+      role="group"
+      aria-label="Menu categories"
+      // Padding keeps the focus ring and the first chip's edge from being clipped by the scroll area.
+      className="-mx-1 mb-6 flex gap-2 overflow-x-auto px-1 py-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+    >
+      {options.map((category) => {
+        const isSelected = selectedCategory === category.id;
+
+        return (
+          <button
+            key={category.id}
+            type="button"
+            aria-pressed={isSelected}
+            onClick={() => onSelect(category.id)}
+            className={cn(
+              'h-10 shrink-0 rounded-full border px-5 text-sm font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#78001b] focus-visible:ring-offset-2 focus-visible:ring-offset-[#fff8ee]',
+              isSelected
+                ? 'border-[#78001b] bg-[#78001b] text-white'
+                : 'border-stone-200 bg-white text-[#4a0a18] hover:border-[#78001b]/40 hover:bg-[#fff4ec]',
+            )}
+          >
+            {category.name}
+          </button>
+        );
+      })}
+    </div>
+  );
 }

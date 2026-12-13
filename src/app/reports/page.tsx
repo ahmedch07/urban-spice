@@ -2,7 +2,7 @@
 
 export const dynamic = 'force-dynamic';
 
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useCallback } from 'react';
 import Sidebar from '@/components/Sidebar';
 import Navbar from '@/components/Navbar';
 import { Button } from '@/components/ui/button';
@@ -11,16 +11,41 @@ import { DeleteConfirmModal } from '@/components/ui/delete-confirm-modal';
 import OrderEditModal from '@/components/OrderEditModal';
 import { toast } from '@/components/ui/sonner';
 import { getSalesOrderColumns, topProductColumns } from '@/columns';
+import type { SalesOrderRow, TopProductRow } from '@/columns/reports-columns';
+import { errorMessage, type OrderRecord } from '@/lib/types';
 import { Download, CircleStop } from 'lucide-react';
 import { formatCurrency } from '@/lib/utils';
 
 import { useRouter } from 'next/navigation';
 import { useApp } from '@/context/AppContext';
 
+type ReportPeriod = 'today' | 'week' | 'month' | 'year';
+
+/** Shape of GET /api/reports (fields are optional because the initial state is a placeholder). */
+interface ReportData {
+  metrics?: {
+    totalRevenue?: number;
+    totalOrders?: number;
+    averageOrderValue?: number;
+    estimatedProfit?: number;
+  };
+  topProducts?: TopProductRow[];
+  salesOrders?: SalesOrderRow[];
+  activeSalesDay?: { id: string; dateKey: string; openedAt: string } | null;
+  [key: string]: unknown;
+}
+
+const REPORT_PERIODS: ReportPeriod[] = ['today', 'week', 'month', 'year'];
+
+async function requestReports(period: ReportPeriod): Promise<ReportData> {
+  const res = await fetch(`/api/reports?period=${period}`);
+  return res.json();
+}
+
 export default function ReportsPage() {
   const router = useRouter();
   const { currentUser, isGlobalLoading, products, refreshOrders } = useApp();
-  const [period, setPeriod] = useState<any>('today');
+  const [period, setPeriod] = useState<ReportPeriod>('today');
 
   useEffect(() => {
     if (!isGlobalLoading && currentUser && currentUser.role === 'CASHIER') {
@@ -28,7 +53,7 @@ export default function ReportsPage() {
       router.replace('/pos');
     }
   }, [currentUser, isGlobalLoading, router]);
-  const [reportData, setReportData] = useState<any>({
+  const [reportData, setReportData] = useState<ReportData>({
     totalSales: 0,
     totalOrders: 0,
     totalDiscount: 0,
@@ -41,32 +66,46 @@ export default function ReportsPage() {
     recentOrders: [],
     paymentBreakdown: [],
   });
-  const [isLoading, setIsLoading] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
 
   // Close Sales Day Modal
   const [isCloseDayModalOpen, setIsCloseDayModalOpen] = useState(false);
   const [closeDayError, setCloseDayError] = useState('');
   const [isClosingDay, setIsClosingDay] = useState(false);
-  const [editingOrder, setEditingOrder] = useState<any>(null);
-  const [deletingOrder, setDeletingOrder] = useState<any>(null);
+  const [editingOrder, setEditingOrder] = useState<SalesOrderRow | null>(null);
+  const [deletingOrder, setDeletingOrder] = useState<SalesOrderRow | null>(null);
   const [orderActionError, setOrderActionError] = useState('');
   const [isSavingOrder, setIsSavingOrder] = useState(false);
 
-  useEffect(() => {
-    fetchReports();
-  }, [period]);
-
-  const fetchReports = async () => {
+  const fetchReports = useCallback(async (reportPeriod: ReportPeriod) => {
     setIsLoading(true);
     try {
-      const res = await fetch(`/api/reports?period=${period}`);
-      const data = await res.json();
-      setReportData(data);
+      setReportData(await requestReports(reportPeriod));
     } catch {
       toast.error('Failed to load financial reports');
     } finally {
       setIsLoading(false);
     }
+  }, []);
+
+  // The loading flag is raised by whoever changes `period` (initial state / changePeriod).
+  useEffect(() => {
+    async function loadPeriod() {
+      try {
+        const data = await requestReports(period);
+        setReportData(data);
+      } catch {
+        toast.error('Failed to load financial reports');
+      } finally {
+        setIsLoading(false);
+      }
+    }
+    void loadPeriod();
+  }, [period]);
+
+  const changePeriod = (nextPeriod: ReportPeriod) => {
+    if (nextPeriod !== period) setIsLoading(true);
+    setPeriod(nextPeriod);
   };
 
   const handleConfirmCloseDay = async () => {
@@ -78,10 +117,10 @@ export default function ReportsPage() {
       if (!res.ok) throw new Error(data.error || 'Failed to close sales day');
       toast.success('Sales day closed. The next order will start a new day.');
       setIsCloseDayModalOpen(false);
-      setPeriod('today');
-      await fetchReports();
-    } catch (error: any) {
-      setCloseDayError(error.message || 'Failed to close sales day');
+      changePeriod('today');
+      await fetchReports('today');
+    } catch (error) {
+      setCloseDayError(errorMessage(error, 'Failed to close sales day'));
     } finally {
       setIsClosingDay(false);
     }
@@ -90,7 +129,9 @@ export default function ReportsPage() {
   const handleExportCSV = () => {
     if (!reportData?.topProducts) return;
     const headers = 'Product Name,Quantity Sold,Total Revenue (PKR)\n';
-    const rows = reportData.topProducts.map((p: any) => `"${p.name}",${p.quantity},${p.total}`).join('\n');
+    const rows = reportData.topProducts
+      .map((p) => `"${p.name}",${p.quantity},${p.total}`)
+      .join('\n');
     const csvContent = 'data:text/csv;charset=utf-8,' + headers + rows;
     const encodedUri = encodeURI(csvContent);
     const link = document.createElement('a');
@@ -106,15 +147,19 @@ export default function ReportsPage() {
     setIsSavingOrder(true);
     setOrderActionError('');
     try {
-      const res = await fetch(`/api/orders/${editingOrder.id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(updates) });
+      const res = await fetch(`/api/orders/${editingOrder.id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(updates),
+      });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Failed to update order');
       toast.success('Order updated successfully');
       setEditingOrder(null);
-      await fetchReports();
+      await fetchReports(period);
       refreshOrders();
-    } catch (error: any) {
-      setOrderActionError(error.message || 'Failed to update order');
+    } catch (error) {
+      setOrderActionError(errorMessage(error, 'Failed to update order'));
     } finally {
       setIsSavingOrder(false);
     }
@@ -130,32 +175,37 @@ export default function ReportsPage() {
       if (!res.ok) throw new Error(data.error || 'Failed to delete order');
       toast.success('Order deleted successfully');
       setDeletingOrder(null);
-      await fetchReports();
+      await fetchReports(period);
       refreshOrders();
-    } catch (error: any) {
-      setOrderActionError(error.message || 'Failed to delete order');
+    } catch (error) {
+      setOrderActionError(errorMessage(error, 'Failed to delete order'));
     } finally {
       setIsSavingOrder(false);
     }
   };
 
   const salesOrderColumns = useMemo(
-    () => getSalesOrderColumns({
-      onEdit: (order) => {
-        setOrderActionError('');
-        setEditingOrder(order);
-      },
-      onDelete: (order) => {
-        setOrderActionError('');
-        setDeletingOrder(order);
-      },
-    }),
-    []
+    () =>
+      getSalesOrderColumns({
+        onEdit: (order) => {
+          setOrderActionError('');
+          setEditingOrder(order);
+        },
+        onDelete: (order) => {
+          setOrderActionError('');
+          setDeletingOrder(order);
+        },
+      }),
+    [],
   );
 
   return (
     <div className="flex h-screen bg-slate-950 text-slate-100 overflow-hidden font-sans">
-      <Sidebar userRole={currentUser?.role} userName={currentUser?.name} userEmail={currentUser?.email} />
+      <Sidebar
+        userRole={currentUser?.role}
+        userName={currentUser?.name}
+        userEmail={currentUser?.email}
+      />
 
       <div className="flex-1 flex flex-col h-full overflow-hidden">
         <Navbar title="Sales Analytics & Financial Reports" />
@@ -163,10 +213,10 @@ export default function ReportsPage() {
         <main className="flex-1 overflow-y-auto p-6 space-y-6">
           <div className="bg-slate-900 border border-slate-800 p-3 sm:p-4 rounded-2xl flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 shadow-lg">
             <div className="flex items-center justify-between sm:justify-start gap-1 sm:gap-2 bg-slate-950/70 p-1 rounded-2xl border border-slate-800/80">
-              {['today', 'week', 'month', 'year'].map((p) => (
+              {REPORT_PERIODS.map((p) => (
                 <button
                   key={p}
-                  onClick={() => setPeriod(p)}
+                  onClick={() => changePeriod(p)}
                   className={`flex-1 sm:flex-none px-3 sm:px-4 py-2 rounded-xl text-xs font-bold uppercase transition-all text-center ${
                     period === p
                       ? 'bg-amber-500 text-slate-950 shadow-md shadow-amber-500/20'
@@ -196,7 +246,9 @@ export default function ReportsPage() {
           {reportData && (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
               <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-2">
-                <span className="text-xs text-slate-400 uppercase font-semibold">Total Revenue</span>
+                <span className="text-xs text-slate-400 uppercase font-semibold">
+                  Total Revenue
+                </span>
                 <div className="text-2xl sm:text-3xl font-extrabold text-amber-400 font-mono">
                   {formatCurrency(reportData.metrics?.totalRevenue || 0)}
                 </div>
@@ -208,13 +260,17 @@ export default function ReportsPage() {
                 </div>
               </div>
               <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-2">
-                <span className="text-xs text-slate-400 uppercase font-semibold">Average Order Value</span>
+                <span className="text-xs text-slate-400 uppercase font-semibold">
+                  Average Order Value
+                </span>
                 <div className="text-2xl sm:text-3xl font-extrabold text-blue-400 font-mono">
                   {formatCurrency(reportData.metrics?.averageOrderValue || 0)}
                 </div>
               </div>
               <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-2">
-                <span className="text-xs text-slate-400 uppercase font-semibold">Estimated Net Profit</span>
+                <span className="text-xs text-slate-400 uppercase font-semibold">
+                  Estimated Net Profit
+                </span>
                 <div className="text-2xl sm:text-3xl font-extrabold text-emerald-400 font-mono">
                   {formatCurrency(reportData.metrics?.estimatedProfit || 0)}
                 </div>
@@ -249,7 +305,9 @@ export default function ReportsPage() {
           {/* All Orders in Period table */}
           {reportData?.salesOrders && (
             <div className="space-y-3">
-              <h3 className="font-bold text-base text-slate-100 px-1">All Orders in Selected Period</h3>
+              <h3 className="font-bold text-base text-slate-100 px-1">
+                All Orders in Selected Period
+              </h3>
               <DataTable
                 columns={salesOrderColumns}
                 data={reportData.salesOrders}
@@ -275,7 +333,8 @@ export default function ReportsPage() {
       />
 
       <OrderEditModal
-        order={editingOrder}
+        // /api/reports serialises only a subset of OrderRecord; the modal reads just those fields (+ optional riderId).
+        order={editingOrder as OrderRecord | null}
         products={products}
         isSaving={isSavingOrder}
         errorMsg={orderActionError}
@@ -290,7 +349,11 @@ export default function ReportsPage() {
         isLoading={isSavingOrder}
         errorMsg={orderActionError}
         title="Delete Order?"
-        description={deletingOrder ? `Delete ${deletingOrder.invoiceNo}? This will remove it from sales reports as well.` : undefined}
+        description={
+          deletingOrder
+            ? `Delete ${deletingOrder.invoiceNo}? This will remove it from sales reports as well.`
+            : undefined
+        }
         confirmText="Delete Order"
       />
     </div>

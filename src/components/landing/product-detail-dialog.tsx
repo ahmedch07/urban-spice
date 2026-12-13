@@ -1,55 +1,10 @@
-import { X } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import type { MenuData, Product } from "./types";
+import { Check, X } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
+import { ProductImage } from './product-image';
+import type { MenuData, Product } from './types';
 
 const formatMoney = (value: number) => `Rs. ${Math.round(value).toLocaleString()}`;
-
-function getProductImage(product: Product) {
-  if (product.image) return product.image;
-
-  const title = (product.name || "Urban Spice").replace(/&/g, "and");
-  const label = (product.category?.name || "Menu Item").replace(/&/g, "and");
-
-  const svg = `
-    <svg xmlns="http://www.w3.org/2000/svg" width="800" height="600" viewBox="0 0 800 600">
-      <defs>
-        <linearGradient id="g" x1="0" x2="1" y1="0" y2="1">
-          <stop offset="0%" stop-color="#fff1e6"/>
-          <stop offset="100%" stop-color="#f2d7ad"/>
-        </linearGradient>
-      </defs>
-      <rect width="800" height="600" fill="#fffaf3"/>
-      <rect x="40" y="40" width="720" height="520" rx="32" fill="url(#g)"/>
-      <circle cx="400" cy="220" r="120" fill="#c4002c" opacity="0.12"/>
-      <circle cx="400" cy="220" r="80" fill="#c4002c" opacity="0.18"/>
-      <text x="400" y="360" text-anchor="middle" font-size="48" font-family="Segoe UI, Arial, sans-serif" font-weight="700" fill="#4a0a18">${title}</text>
-      <text x="400" y="420" text-anchor="middle" font-size="22" font-family="Segoe UI, Arial, sans-serif" fill="#7c4d1d">${label}</text>
-    </svg>
-  `;
-
-  return `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(svg)}`;
-}
-
-function getPizzaFlavorOrder(name: string) {
-  const normalized = name.toLowerCase();
-
-  if (normalized.includes("special")) return 0;
-  if (normalized.includes("stuffer")) return 1;
-  if (normalized.includes("regular")) return 2;
-  if (normalized.includes("square")) return 3;
-
-  return 4;
-}
-
-function sortPizzaFlavors<T extends { name: string; id: string }>(items: T[]) {
-  return [...items].sort((a, b) => {
-    const aOrder = getPizzaFlavorOrder(a.name);
-    const bOrder = getPizzaFlavorOrder(b.name);
-
-    if (aOrder !== bOrder) return aOrder - bOrder;
-    return a.name.localeCompare(b.name);
-  });
-}
 
 type ProductDetailDialogProps = {
   product: Product;
@@ -58,7 +13,6 @@ type ProductDetailDialogProps = {
   sizeId: string;
   crustId: string;
   toppingIds: string[];
-  onFlavorChange: (value: string) => void;
   onSizeChange: (value: string) => void;
   onCrustChange: (value: string) => void;
   onToggleTopping: (id: string) => void;
@@ -73,7 +27,6 @@ export function ProductDetailDialog({
   sizeId,
   crustId,
   toppingIds,
-  onFlavorChange,
   onSizeChange,
   onCrustChange,
   onToggleTopping,
@@ -82,119 +35,189 @@ export function ProductDetailDialog({
 }: ProductDetailDialogProps) {
   const hasPizzaOptions = product.isPizza || menu.flavors.length > 0;
   const selectedFlavor = menu.flavors.find((flavor) => flavor.id === flavorId);
-  const sizeOptions = menu.sizes.length > 0
-    ? menu.sizes
-    : [
-        { id: "small", name: "Small" },
-        { id: "medium", name: "Medium" },
-        { id: "large", name: "Large" },
-      ];
+  const sizeOptions =
+    menu.sizes.length > 0
+      ? menu.sizes
+      : [
+          { id: 'small', name: 'Small' },
+          { id: 'medium', name: 'Medium' },
+          { id: 'large', name: 'Large' },
+        ];
+
+  const photo = selectedFlavor?.image || product.image;
 
   return (
-    <div className="fixed inset-0 z-50 grid place-items-end bg-[#32170e]/60 p-0 backdrop-blur-sm sm:place-items-center sm:p-4">
-      <section className="max-h-[90vh] w-full max-w-2xl overflow-auto rounded-t-3xl bg-[#fffaf3] p-5 text-[#32170e] shadow-2xl sm:rounded-3xl">
-        <div className="flex items-start justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div className="h-16 w-16 overflow-hidden rounded-2xl border border-stone-200 bg-stone-100">
-              <img
-                src={getProductImage(product)}
-                alt={product.name}
-                className="h-full w-full object-cover"
-                onError={(event) => {
-                  event.currentTarget.src = getProductImage({ ...product, image: null });
-                }}
-              />
-            </div>
+    <div className="fixed inset-0 z-50 grid place-items-end bg-[#3d0a16]/50 p-0 sm:place-items-center sm:p-4">
+      <section className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-t-3xl bg-[#fff8ee] text-[#4a0a18] shadow-2xl sm:rounded-3xl">
+        <div className="flex items-start justify-between gap-4 border-b border-[#4a0a18]/10 px-6 py-5">
+          <div className="flex items-center gap-4">
+            {photo && (
+              <div className="h-16 w-16 shrink-0 overflow-hidden rounded-xl">
+                <ProductImage src={photo} alt={product.name} compact />
+              </div>
+            )}
             <div>
-              <p className="text-[10px] font-black uppercase tracking-[0.2em] text-[#a4854f]">
-                {product.category?.name || "Urban Spice"}
+              <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#a4854f]">
+                {product.category?.name || 'Urban Spice'}
               </p>
               <h2 className="mt-1 text-2xl font-black tracking-tight">{product.name}</h2>
             </div>
           </div>
-          <Button type="button" variant="ghost" size="icon" onClick={onClose} aria-label="Close product details">
-            <X className="h-4 w-4" />
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="shrink-0 rounded-full text-[#4a0a18] hover:bg-[#78001b]/10 hover:text-[#78001b] focus-visible:ring-2 focus-visible:ring-[#78001b]"
+            onClick={onClose}
+            aria-label="Close product details"
+          >
+            <X className="h-5 w-5" />
           </Button>
         </div>
 
-        <div className="mt-4 rounded-2xl bg-white p-4 shadow-sm ring-1 ring-stone-100">
+        <div className="flex-1 overflow-y-auto px-6 py-5">
           <p className="text-sm leading-6 text-stone-600">
-            {product.description || "Freshly prepared and packed with rich flavor."}
+            {product.description || 'Freshly prepared and packed with rich flavor.'}
           </p>
-        </div>
 
-        {hasPizzaOptions && (
-          <div className="mt-5 space-y-5">
-            <div>
-              <p className="mb-2 text-sm font-black uppercase tracking-[0.14em] text-[#a4854f]">Size</p>
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                {sizeOptions.map((size) => (
-                  <button
-                    key={size.id}
-                    type="button"
-                    onClick={() => onSizeChange(size.id)}
-                    className={sizeId === size.id
-                      ? "rounded-xl bg-[#4a0a18] px-3 py-2 text-center text-xs font-black text-white"
-                      : "rounded-xl border border-stone-200 bg-white px-3 py-2 text-center text-xs font-bold text-[#4a0a18] hover:bg-stone-50"}
-                  >
-                    <span>{size.name}</span>
-                    <span className="mt-0.5 block text-[10px] opacity-80">
-                      {formatMoney(
-                        selectedFlavor?.flavorPrices.find((price) => price.sizeId === size.id)?.price ?? product.basePrice,
-                      )}
-                    </span>
-                  </button>
+          {hasPizzaOptions && (
+            <>
+              <OptionSection title="Size">
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                  {sizeOptions.map((size) => {
+                    const selected = sizeId === size.id;
+                    return (
+                      <button
+                        key={size.id}
+                        type="button"
+                        aria-pressed={selected}
+                        onClick={() => onSizeChange(size.id)}
+                        className={cn(
+                          'rounded-xl border px-3 py-3 text-center transition-colors',
+                          selected
+                            ? 'border-[#78001b] bg-[#78001b] text-white'
+                            : 'border-stone-200 bg-white hover:border-[#78001b]/40',
+                        )}
+                      >
+                        <span className="block text-sm font-bold">{size.name}</span>
+                        <span
+                          className={cn(
+                            'mt-0.5 block text-xs',
+                            selected ? 'text-white/80' : 'text-stone-500',
+                          )}
+                        >
+                          {formatMoney(
+                            selectedFlavor?.flavorPrices.find((price) => price.sizeId === size.id)
+                              ?.price ?? product.basePrice,
+                          )}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </OptionSection>
+
+              <OptionSection title="Crust">
+                <div className="divide-y divide-stone-100 overflow-hidden rounded-xl border border-stone-200 bg-white">
+                  <OptionRow
+                    kind="radio"
+                    selected={crustId === ''}
+                    label="Regular"
+                    onClick={() => onCrustChange('')}
+                  />
+                  {menu.crusts.map((crust) => (
+                    <OptionRow
+                      key={crust.id}
+                      kind="radio"
+                      selected={crustId === crust.id}
+                      label={crust.name}
+                      price={crust.additionalPrice}
+                      onClick={() => onCrustChange(crust.id)}
+                    />
+                  ))}
+                </div>
+              </OptionSection>
+            </>
+          )}
+
+          {menu.toppings.length > 0 && (
+            <OptionSection title="Extra toppings">
+              <div className="divide-y divide-stone-100 overflow-hidden rounded-xl border border-stone-200 bg-white">
+                {menu.toppings.map((topping) => (
+                  <OptionRow
+                    key={topping.id}
+                    kind="check"
+                    selected={toppingIds.includes(topping.id)}
+                    label={topping.name}
+                    price={topping.additionalPrice}
+                    onClick={() => onToggleTopping(topping.id)}
+                  />
                 ))}
               </div>
-            </div>
-
-            <div>
-              <p className="mb-2 text-sm font-black uppercase tracking-[0.14em] text-[#a4854f]">Crust</p>
-              <div className="flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  onClick={() => onCrustChange("")}
-                  className={crustId === "" ? "rounded-full bg-[#4a0a18] px-3 py-1.5 text-xs font-black text-white" : "rounded-full border border-stone-200 bg-white px-3 py-1.5 text-xs font-bold text-[#4a0a18] hover:bg-stone-50"}
-                >
-                  Regular
-                </button>
-                {menu.crusts.map((crust) => (
-                  <button
-                    key={crust.id}
-                    type="button"
-                    onClick={() => onCrustChange(crust.id)}
-                    className={crustId === crust.id ? "rounded-full bg-[#4a0a18] px-3 py-1.5 text-xs font-black text-white" : "rounded-full border border-stone-200 bg-white px-3 py-1.5 text-xs font-bold text-[#4a0a18] hover:bg-stone-50"}
-                  >
-                    {crust.name} (+{formatMoney(crust.additionalPrice)})
-                  </button>
-                ))}
-              </div>
-            </div>
-          </div>
-        )}
-
-        <div className="mt-5">
-          <p className="mb-2 text-sm font-black uppercase tracking-[0.14em] text-[#a4854f]">Extra toppings</p>
-          <div className="grid grid-cols-2 gap-2">
-            {menu.toppings.map((topping) => (
-              <button
-                key={topping.id}
-                type="button"
-                onClick={() => onToggleTopping(topping.id)}
-                className={toppingIds.includes(topping.id)
-                  ? "rounded-xl bg-[#ffedd5] px-3 py-2 text-left text-xs font-black text-[#4a0a18] ring-1 ring-[#f59e0b]"
-                  : "rounded-xl border border-stone-200 bg-white px-3 py-2 text-left text-xs font-bold text-[#4a0a18] hover:bg-stone-50"}
-              >
-                {topping.name} (+{formatMoney(topping.additionalPrice)})
-              </button>
-            ))}
-          </div>
+            </OptionSection>
+          )}
         </div>
 
-        <Button type="button" size="lg" className="mt-6 w-full bg-[#32170e] text-white hover:bg-[#572314]" onClick={onAdd}>
-          Add to bill
-        </Button>
+        <div className="border-t border-[#4a0a18]/10 px-6 py-4">
+          <Button
+            type="button"
+            size="lg"
+            className="h-12 w-full rounded-xl bg-[#78001b] text-base font-bold text-white hover:bg-[#5c0014]"
+            onClick={onAdd}
+          >
+            Add to bill
+          </Button>
+        </div>
       </section>
     </div>
+  );
+}
+
+function OptionSection({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <div className="mt-6">
+      <h3 className="mb-2.5 text-[11px] font-bold uppercase tracking-[0.14em] text-[#a4854f]">
+        {title}
+      </h3>
+      {children}
+    </div>
+  );
+}
+
+type OptionRowProps = {
+  kind: 'radio' | 'check';
+  selected: boolean;
+  label: string;
+  price?: number;
+  onClick: () => void;
+};
+
+/** One crust or topping choice: indicator, name, and the extra price when there is one. */
+function OptionRow({ kind, selected, label, price, onClick }: OptionRowProps) {
+  return (
+    <button
+      type="button"
+      aria-pressed={selected}
+      onClick={onClick}
+      className="flex w-full items-center gap-3 px-4 py-3 text-left text-sm transition-colors hover:bg-[#fff8ee]"
+    >
+      <span
+        aria-hidden
+        className={cn(
+          'grid h-5 w-5 shrink-0 place-items-center border-2 transition-colors',
+          kind === 'radio' ? 'rounded-full' : 'rounded',
+          selected ? 'border-[#78001b] bg-[#78001b] text-white' : 'border-stone-300 bg-white',
+        )}
+      >
+        {selected &&
+          (kind === 'radio' ? (
+            <span className="h-1.5 w-1.5 rounded-full bg-white" />
+          ) : (
+            <Check className="h-3.5 w-3.5" strokeWidth={3} />
+          ))}
+      </span>
+      <span className={cn('flex-1', selected ? 'font-bold' : 'font-medium')}>{label}</span>
+      {price ? <span className="text-stone-500">+{formatMoney(price)}</span> : null}
+    </button>
   );
 }

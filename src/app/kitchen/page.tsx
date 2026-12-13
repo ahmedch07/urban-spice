@@ -2,75 +2,83 @@
 
 export const dynamic = 'force-dynamic';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import Sidebar from '@/components/Sidebar';
 import Navbar from '@/components/Navbar';
 import ThermalReceiptModal from '@/components/POS/ThermalReceiptModal';
 import { toast } from '@/components/ui/sonner';
-import {
-  Clock,
-  CheckCircle2,
-  ChevronRight,
-  RefreshCw,
-  Flame,
-  Layers,
-} from 'lucide-react';
+import { Clock, CheckCircle2, ChevronRight, RefreshCw, Flame, Layers } from 'lucide-react';
 import { formatShortTime } from '@/lib/utils';
 
 import { useApp } from '@/context/AppContext';
+import type { OrderRecord, OrderStatus } from '@/lib/types';
+
+/** GET today's orders for the kitchen board; failures are logged and yield null. */
+async function requestKitchenOrders(): Promise<{ orders?: OrderRecord[] } | null> {
+  try {
+    const res = await fetch('/api/orders?range=today&limit=50');
+    return await res.json();
+  } catch (error) {
+    // silent background sync: log only, no toast
+    console.error('Kitchen order sync failed', error);
+    return null;
+  }
+}
 
 export default function KitchenPage() {
   const { currentUser, orders: globalOrders } = useApp();
-  const [orders, setOrders] = useState<any[]>(() => globalOrders || []);
-  const [isLoading, setIsLoading] = useState<boolean>(false);
+  const [orders, setOrders] = useState<OrderRecord[]>(() => globalOrders || []);
+  // Starts true: the board loads immediately on mount.
+  const [isLoading, setIsLoading] = useState<boolean>(true);
   const [updatingOrderId, setUpdatingOrderId] = useState<string | null>(null);
-  const [receiptOrder, setReceiptOrder] = useState<any>(null);
+  const [receiptOrder, setReceiptOrder] = useState<OrderRecord | null>(null);
   const [mobileTab, setMobileTab] = useState<'all' | 'pending' | 'preparing' | 'ready'>('all');
 
-  useEffect(() => {
-    if (globalOrders && globalOrders.length > 0 && orders.length === 0) {
-      setOrders(globalOrders);
-    }
-  }, [globalOrders, orders.length]);
+  // Sync with global preloaded orders when available
+  // (adjusted during render instead of in an effect).
+  if (globalOrders && globalOrders.length > 0 && orders.length === 0) {
+    setOrders(globalOrders);
+  }
 
-  const fetchKitchenOrders = async () => {
+  const fetchKitchenOrders = useCallback(async () => {
     setIsLoading(true);
-    try {
-      const res = await fetch('/api/orders?range=today&limit=50');
-      const data = await res.json();
-      if (data.orders) setOrders(data.orders);
-    } catch {
-      // silent background sync
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    fetchKitchenOrders();
-    const interval = setInterval(fetchKitchenOrders, 10000); // auto refresh every 10s
-    return () => clearInterval(interval);
+    const data = await requestKitchenOrders();
+    if (data?.orders) setOrders(data.orders);
+    setIsLoading(false);
   }, []);
 
-  const handleUpdateStatus = async (orderId: string, status: string) => {
+  useEffect(() => {
+    requestKitchenOrders().then((data) => {
+      if (data?.orders) setOrders(data.orders);
+      setIsLoading(false);
+    });
+    const interval = setInterval(fetchKitchenOrders, 10000); // auto refresh every 10s
+    return () => clearInterval(interval);
+  }, [fetchKitchenOrders]);
+
+  const handleUpdateStatus = async (orderId: string, status: OrderStatus) => {
     if (updatingOrderId) return;
 
     const previousOrder = orders.find((order) => order.id === orderId);
     if (!previousOrder) return;
 
-    const completedOrder = status === 'COMPLETED'
-      ? {
-          ...previousOrder,
-          status: 'COMPLETED',
-          paymentStatus: 'PAID',
-          amountPaid: previousOrder.amountPaid || previousOrder.grandTotal,
-          change: Math.max(0, (previousOrder.amountPaid || previousOrder.grandTotal) - previousOrder.grandTotal),
-        }
-      : { ...previousOrder, status };
+    const completedOrder: OrderRecord =
+      status === 'COMPLETED'
+        ? {
+            ...previousOrder,
+            status: 'COMPLETED',
+            paymentStatus: 'PAID',
+            amountPaid: previousOrder.amountPaid || previousOrder.grandTotal,
+            change: Math.max(
+              0,
+              (previousOrder.amountPaid || previousOrder.grandTotal) - previousOrder.grandTotal,
+            ),
+          }
+        : { ...previousOrder, status };
 
     // Move the card immediately so staff can continue with the next order while the save confirms.
     setOrders((currentOrders) =>
-      currentOrders.map((order) => (order.id === orderId ? completedOrder : order))
+      currentOrders.map((order) => (order.id === orderId ? completedOrder : order)),
     );
     setUpdatingOrderId(orderId);
 
@@ -89,21 +97,21 @@ export default function KitchenPage() {
       if (res.ok) {
         if (data.order) {
           setOrders((currentOrders) =>
-            currentOrders.map((order) => (order.id === orderId ? data.order : order))
+            currentOrders.map((order) => (order.id === orderId ? data.order : order)),
           );
           if (status === 'COMPLETED') setReceiptOrder(data.order);
         }
         toast.success(`Order status updated to ${status}`);
       } else {
         setOrders((currentOrders) =>
-          currentOrders.map((order) => (order.id === orderId ? previousOrder : order))
+          currentOrders.map((order) => (order.id === orderId ? previousOrder : order)),
         );
         if (status === 'COMPLETED') setReceiptOrder(null);
         toast.error('Failed to update kitchen order status');
       }
     } catch {
       setOrders((currentOrders) =>
-        currentOrders.map((order) => (order.id === orderId ? previousOrder : order))
+        currentOrders.map((order) => (order.id === orderId ? previousOrder : order)),
       );
       if (status === 'COMPLETED') setReceiptOrder(null);
       toast.error('Network error updating order status');
@@ -118,7 +126,11 @@ export default function KitchenPage() {
 
   return (
     <div className="flex h-screen bg-slate-950 text-slate-100 overflow-hidden font-sans">
-      <Sidebar userRole={currentUser?.role} userName={currentUser?.name} userEmail={currentUser?.email} />
+      <Sidebar
+        userRole={currentUser?.role}
+        userName={currentUser?.name}
+        userEmail={currentUser?.email}
+      />
 
       <div className="flex-1 flex flex-col h-full overflow-hidden">
         <Navbar title="Kitchen Display System (KDS)" />
@@ -132,7 +144,9 @@ export default function KitchenPage() {
               </div>
               <div>
                 <div className="flex items-center space-x-2">
-                  <h2 className="text-base sm:text-lg font-extrabold text-slate-100">Live Kitchen Queue</h2>
+                  <h2 className="text-base sm:text-lg font-extrabold text-slate-100">
+                    Live Kitchen Queue
+                  </h2>
                   <span className="px-2 py-0.5 bg-amber-500/20 text-amber-400 font-extrabold text-[11px] rounded-full border border-amber-500/30">
                     {pendingOrders.length + preparingOrders.length} Active
                   </span>
@@ -146,7 +160,9 @@ export default function KitchenPage() {
               disabled={isLoading}
               className="px-4 py-2 bg-slate-950 hover:bg-slate-800 border border-slate-800 hover:border-amber-500/50 text-slate-200 text-xs font-bold rounded-xl flex items-center justify-center space-x-2 transition-all shrink-0"
             >
-              <RefreshCw className={`w-3.5 h-3.5 text-amber-400 ${isLoading ? 'animate-spin' : ''}`} />
+              <RefreshCw
+                className={`w-3.5 h-3.5 text-amber-400 ${isLoading ? 'animate-spin' : ''}`}
+              />
               <span>{isLoading ? 'Refreshing...' : 'Refresh Orders'}</span>
             </button>
           </div>
@@ -219,14 +235,23 @@ export default function KitchenPage() {
 
               <div className="flex-1 overflow-y-auto p-3 sm:p-4 space-y-3.5">
                 {pendingOrders.length === 0 ? (
-                  <div className="text-center py-10 text-xs text-slate-500">No pending orders in queue</div>
+                  <div className="text-center py-10 text-xs text-slate-500">
+                    No pending orders in queue
+                  </div>
                 ) : (
                   pendingOrders.map((order) => (
-                    <div key={order.id} className="bg-slate-950 border border-blue-500/30 rounded-2xl p-3.5 sm:p-4 space-y-3 shadow-md hover:border-blue-500/60 transition-all">
+                    <div
+                      key={order.id}
+                      className="bg-slate-950 border border-blue-500/30 rounded-2xl p-3.5 sm:p-4 space-y-3 shadow-md hover:border-blue-500/60 transition-all"
+                    >
                       <div className="flex items-center justify-between pb-2 border-b border-slate-800">
                         <div>
-                          <span className="text-sm sm:text-base font-extrabold font-mono text-amber-400">{order.invoiceNo}</span>
-                          <div className="text-xs text-slate-400 font-medium">{order.orderType} {order.tableNo && `• Table ${order.tableNo}`}</div>
+                          <span className="text-sm sm:text-base font-extrabold font-mono text-amber-400">
+                            {order.invoiceNo}
+                          </span>
+                          <div className="text-xs text-slate-400 font-medium">
+                            {order.orderType} {order.tableNo && `• Table ${order.tableNo}`}
+                          </div>
                         </div>
                         <span className="text-xs font-mono font-bold text-slate-400 bg-slate-900 px-2 py-1 rounded-lg border border-slate-800">
                           {formatShortTime(order.createdAt)}
@@ -234,14 +259,19 @@ export default function KitchenPage() {
                       </div>
 
                       <div className="space-y-2">
-                        {order.items?.map((item: any) => (
-                          <div key={item.id} className="text-xs bg-slate-900/50 p-2 rounded-xl border border-slate-800/60">
+                        {order.items?.map((item) => (
+                          <div
+                            key={item.id}
+                            className="text-xs bg-slate-900/50 p-2 rounded-xl border border-slate-800/60"
+                          >
                             <div className="font-bold text-slate-100 flex justify-between">
-                              <span>{item.quantity}× {item.productName}</span>
+                              <span>
+                                {item.quantity}× {item.productName}
+                              </span>
                             </div>
                             {item.toppings && item.toppings.length > 0 && (
                               <div className="text-[11px] text-amber-400/90 pl-2 mt-0.5">
-                                + {item.toppings.map((t: any) => t.toppingName).join(', ')}
+                                + {item.toppings.map((t) => t.toppingName).join(', ')}
                               </div>
                             )}
                             {item.specialInstructions && (
@@ -285,14 +315,23 @@ export default function KitchenPage() {
 
               <div className="flex-1 overflow-y-auto p-3 sm:p-4 space-y-3.5">
                 {preparingOrders.length === 0 ? (
-                  <div className="text-center py-10 text-xs text-slate-500">No orders being prepared</div>
+                  <div className="text-center py-10 text-xs text-slate-500">
+                    No orders being prepared
+                  </div>
                 ) : (
                   preparingOrders.map((order) => (
-                    <div key={order.id} className="bg-slate-950 border border-amber-500/40 rounded-2xl p-3.5 sm:p-4 space-y-3 shadow-md hover:border-amber-500/70 transition-all">
+                    <div
+                      key={order.id}
+                      className="bg-slate-950 border border-amber-500/40 rounded-2xl p-3.5 sm:p-4 space-y-3 shadow-md hover:border-amber-500/70 transition-all"
+                    >
                       <div className="flex items-center justify-between pb-2 border-b border-slate-800">
                         <div>
-                          <span className="text-sm sm:text-base font-extrabold font-mono text-amber-400">{order.invoiceNo}</span>
-                          <div className="text-xs text-slate-400 font-medium">{order.orderType} {order.tableNo && `• Table ${order.tableNo}`}</div>
+                          <span className="text-sm sm:text-base font-extrabold font-mono text-amber-400">
+                            {order.invoiceNo}
+                          </span>
+                          <div className="text-xs text-slate-400 font-medium">
+                            {order.orderType} {order.tableNo && `• Table ${order.tableNo}`}
+                          </div>
                         </div>
                         <span className="text-xs font-mono font-bold text-slate-400 bg-slate-900 px-2 py-1 rounded-lg border border-slate-800">
                           {formatShortTime(order.createdAt)}
@@ -300,14 +339,19 @@ export default function KitchenPage() {
                       </div>
 
                       <div className="space-y-2">
-                        {order.items?.map((item: any) => (
-                          <div key={item.id} className="text-xs bg-slate-900/50 p-2 rounded-xl border border-slate-800/60">
+                        {order.items?.map((item) => (
+                          <div
+                            key={item.id}
+                            className="text-xs bg-slate-900/50 p-2 rounded-xl border border-slate-800/60"
+                          >
                             <div className="font-bold text-slate-100 flex justify-between">
-                              <span>{item.quantity}× {item.productName}</span>
+                              <span>
+                                {item.quantity}× {item.productName}
+                              </span>
                             </div>
                             {item.toppings && item.toppings.length > 0 && (
                               <div className="text-[11px] text-amber-400/90 pl-2 mt-0.5">
-                                + {item.toppings.map((t: any) => t.toppingName).join(', ')}
+                                + {item.toppings.map((t) => t.toppingName).join(', ')}
                               </div>
                             )}
                             {item.specialInstructions && (
@@ -354,11 +398,18 @@ export default function KitchenPage() {
                   <div className="text-center py-10 text-xs text-slate-500">No ready orders</div>
                 ) : (
                   readyOrders.map((order) => (
-                    <div key={order.id} className="bg-slate-950 border border-emerald-500/40 rounded-2xl p-3.5 sm:p-4 space-y-3 shadow-md hover:border-emerald-500/70 transition-all">
+                    <div
+                      key={order.id}
+                      className="bg-slate-950 border border-emerald-500/40 rounded-2xl p-3.5 sm:p-4 space-y-3 shadow-md hover:border-emerald-500/70 transition-all"
+                    >
                       <div className="flex items-center justify-between pb-2 border-b border-slate-800">
                         <div>
-                          <span className="text-sm sm:text-base font-extrabold font-mono text-emerald-400">{order.invoiceNo}</span>
-                          <div className="text-xs text-slate-400 font-medium">{order.orderType}</div>
+                          <span className="text-sm sm:text-base font-extrabold font-mono text-emerald-400">
+                            {order.invoiceNo}
+                          </span>
+                          <div className="text-xs text-slate-400 font-medium">
+                            {order.orderType}
+                          </div>
                         </div>
                         <span className="text-xs font-mono font-bold text-slate-400 bg-slate-900 px-2 py-1 rounded-lg border border-slate-800">
                           {formatShortTime(order.createdAt)}
@@ -366,8 +417,11 @@ export default function KitchenPage() {
                       </div>
 
                       <div className="space-y-1.5 text-xs text-slate-300">
-                        {order.items?.map((item: any) => (
-                          <div key={item.id} className="font-semibold bg-slate-900/50 p-2 rounded-xl border border-slate-800/60">
+                        {order.items?.map((item) => (
+                          <div
+                            key={item.id}
+                            className="font-semibold bg-slate-900/50 p-2 rounded-xl border border-slate-800/60"
+                          >
                             {item.quantity}× {item.productName}
                           </div>
                         ))}

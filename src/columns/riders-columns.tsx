@@ -2,21 +2,24 @@ import { ColumnDef } from '@/components/ui/data-table';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { formatDate } from '@/lib/utils';
-import { Truck } from 'lucide-react';
+import type { RiderItem } from '@/lib/types';
 
-interface RiderColumnsProps {
-  onEdit: (rider: any) => void;
-  onDelete: (rider: any) => void;
-  onToggleActive: (rider: any) => void;
+/** Rider rows from the API also include the registration timestamp. */
+export type RiderRow = RiderItem & { createdAt?: string | null };
+
+interface RiderColumnsProps<T extends RiderRow> {
+  onEdit: (rider: T) => void;
+  onDelete: (rider: T) => void;
+  onToggleActive: (rider: T) => void;
   canManage: boolean;
 }
 
-export function getRiderColumns({
+export function getRiderColumns<T extends RiderRow = RiderRow>({
   onEdit,
   onDelete,
   onToggleActive,
   canManage,
-}: RiderColumnsProps): ColumnDef<any>[] {
+}: RiderColumnsProps<T>): ColumnDef<T>[] {
   return [
     {
       header: 'Rider Name',
@@ -31,9 +34,7 @@ export function getRiderColumns({
     {
       header: 'Vehicle Reg #',
       cell: (r) => (
-        <span className="font-mono text-xs font-bold text-amber-400">
-          {r.vehicleNo || 'N/A'}
-        </span>
+        <span className="font-mono text-xs font-bold text-amber-400">{r.vehicleNo || 'N/A'}</span>
       ),
     },
     {
@@ -67,12 +68,7 @@ export function getRiderColumns({
           </Button>
 
           {canManage && (
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() => onEdit(r)}
-              className="text-xs"
-            >
+            <Button variant="secondary" size="sm" onClick={() => onEdit(r)} className="text-xs">
               Edit
             </Button>
           )}

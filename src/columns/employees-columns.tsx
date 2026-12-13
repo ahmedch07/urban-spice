@@ -2,13 +2,17 @@ import { ColumnDef } from '@/components/ui/data-table';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Mail, Phone, Edit2, Trash2, Check } from 'lucide-react';
+import type { EmployeeRecord } from '@/lib/types';
 
-interface EmployeeColumnsProps {
-  onEdit: (emp: any) => void;
-  onDelete: (emp: any) => void;
+interface EmployeeColumnsProps<T extends EmployeeRecord> {
+  onEdit: (emp: T) => void;
+  onDelete: (emp: T) => void;
 }
 
-export function getEmployeeColumns({ onEdit, onDelete }: EmployeeColumnsProps): ColumnDef<any>[] {
+export function getEmployeeColumns<T extends EmployeeRecord = EmployeeRecord>({
+  onEdit,
+  onDelete,
+}: EmployeeColumnsProps<T>): ColumnDef<T>[] {
   return [
     {
       header: 'Staff Name',
@@ -43,7 +47,11 @@ export function getEmployeeColumns({ onEdit, onDelete }: EmployeeColumnsProps): 
       cell: (emp) => (
         <Badge
           variant={emp.role === 'ADMIN' ? 'destructive' : 'default'}
-          className={emp.role === 'ADMIN' ? 'text-red-400' : 'text-blue-400 border-blue-500/30 bg-blue-500/10'}
+          className={
+            emp.role === 'ADMIN'
+              ? 'text-red-400'
+              : 'text-blue-400 border-blue-500/30 bg-blue-500/10'
+          }
         >
           {emp.role}
         </Badge>
@@ -63,12 +71,7 @@ export function getEmployeeColumns({ onEdit, onDelete }: EmployeeColumnsProps): 
       align: 'right',
       cell: (emp) => (
         <div className="flex items-center justify-end space-x-2">
-          <Button
-            variant="secondary"
-            size="icon"
-            onClick={() => onEdit(emp)}
-            title="Edit Account"
-          >
+          <Button variant="secondary" size="icon" onClick={() => onEdit(emp)} title="Edit Account">
             <Edit2 className="w-3.5 h-3.5" />
           </Button>
           <Button

@@ -10,7 +10,12 @@ import type {
   RestaurantTableItem,
   RiderItem,
   CustomerItem,
+  EmployeeRecord,
+  InventoryItemRecord,
+  OrderRecord,
 } from '@/lib/types';
+
+type WindowWithWebkitAudio = Window & { webkitAudioContext?: typeof AudioContext };
 
 function isStaffRoute(pathname: string | null): boolean {
   if (!pathname) return false;
@@ -90,9 +95,9 @@ interface AppContextType {
   tables: RestaurantTableItem[];
   riders: RiderItem[];
   customers: CustomerItem[];
-  employees: any[];
-  inventoryItems: any[];
-  orders: any[];
+  employees: EmployeeRecord[];
+  inventoryItems: InventoryItemRecord[];
+  orders: OrderRecord[];
   isGlobalLoading: boolean;
   refreshUser: () => Promise<UserSession | null>;
   refreshSettings: () => Promise<void>;
@@ -106,46 +111,32 @@ interface AppContextType {
   refreshInventory: () => Promise<void>;
   refreshOrders: () => Promise<void>;
   refreshAll: () => Promise<void>;
-  setOrders: React.Dispatch<React.SetStateAction<any[]>>;
+  setOrders: React.Dispatch<React.SetStateAction<OrderRecord[]>>;
   setProducts: React.Dispatch<React.SetStateAction<ProductItem[]>>;
   setTables: React.Dispatch<React.SetStateAction<RestaurantTableItem[]>>;
   setRiders: React.Dispatch<React.SetStateAction<RiderItem[]>>;
   setCustomers: React.Dispatch<React.SetStateAction<CustomerItem[]>>;
-  setEmployees: React.Dispatch<React.SetStateAction<any[]>>;
-  setInventoryItems: React.Dispatch<React.SetStateAction<any[]>>;
+  setEmployees: React.Dispatch<React.SetStateAction<EmployeeRecord[]>>;
+  setInventoryItems: React.Dispatch<React.SetStateAction<InventoryItemRecord[]>>;
 }
 
 const AppContext = createContext<AppContextType | undefined>(undefined);
 
 export function AppProvider({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const [currentUser, setCurrentUser] = useState<UserSession | null>(() => {
-    if (typeof window !== 'undefined') {
-      try {
-        const cached = localStorage.getItem('urban_spice_cached_user');
-        if (cached) return JSON.parse(cached);
-      } catch {}
-    }
-    return null;
-  });
-  const [storeSettings, setStoreSettings] = useState<StoreSettings>(() => {
-    if (typeof window !== 'undefined') {
-      try {
-        const cached = localStorage.getItem('urban_spice_store_settings');
-        if (cached) return { ...defaultSettings, ...JSON.parse(cached) };
-      } catch {}
-    }
-    return defaultSettings;
-  });
+  // Start empty on both server and client so hydration matches; the session
+  // and settings are fetched right after mount on staff routes.
+  const [currentUser, setCurrentUser] = useState<UserSession | null>(null);
+  const [storeSettings, setStoreSettings] = useState<StoreSettings>(defaultSettings);
   const [categories, setCategories] = useState<CategoryItem[]>([]);
   const [products, setProducts] = useState<ProductItem[]>([]);
   const [pizzaConfig, setPizzaConfig] = useState<PizzaConfig | null>(null);
   const [tables, setTables] = useState<RestaurantTableItem[]>([]);
   const [riders, setRiders] = useState<RiderItem[]>([]);
   const [customers, setCustomers] = useState<CustomerItem[]>([]);
-  const [employees, setEmployees] = useState<any[]>([]);
-  const [inventoryItems, setInventoryItems] = useState<any[]>([]);
-  const [orders, setOrders] = useState<any[]>([]);
+  const [employees, setEmployees] = useState<EmployeeRecord[]>([]);
+  const [inventoryItems, setInventoryItems] = useState<InventoryItemRecord[]>([]);
+  const [orders, setOrders] = useState<OrderRecord[]>([]);
   const [isGlobalLoading, setIsGlobalLoading] = useState<boolean>(true);
 
   // 1. Fetch User Session
@@ -155,17 +146,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const data = await res.json();
       if (data.user) {
         setCurrentUser(data.user);
-        try {
-          localStorage.setItem('urban_spice_cached_user', JSON.stringify(data.user));
-        } catch {}
         return data.user;
       }
       setCurrentUser(null);
-      try {
-        localStorage.removeItem('urban_spice_cached_user');
-      } catch {}
       return null;
-    } catch {
+    } catch (error) {
+      console.error('Failed to load session', error);
       return null;
     }
   }, []);
@@ -176,15 +162,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const res = await fetch('/api/settings', { cache: 'no-store' });
       const data = await res.json();
       if (data.settings) {
-        setStoreSettings((prev) => {
-          const updated = { ...prev, ...data.settings };
-          try {
-            localStorage.setItem('urban_spice_store_settings', JSON.stringify(updated));
-          } catch {}
-          return updated;
-        });
+        setStoreSettings((prev) => ({ ...prev, ...data.settings }));
       }
-    } catch {}
+    } catch (error) {
+      console.error('AppContext: refreshSettings failed', error);
+    }
   }, []);
 
   // 3. Fetch Categories
@@ -193,7 +175,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const res = await fetch('/api/pos/categories');
       const data = await res.json();
       if (data.categories) setCategories(data.categories);
-    } catch {}
+    } catch (error) {
+      console.error('AppContext: refreshCategories failed', error);
+    }
   }, []);
 
   // 4. Fetch Products
@@ -202,31 +186,27 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const res = await fetch('/api/pos/products', { cache: 'no-store' });
       const data = await res.json();
       if (data.products) setProducts(data.products);
-    } catch {}
+    } catch (error) {
+      console.error('AppContext: refreshProducts failed', error);
+    }
   }, []);
 
   // 5. Fetch Pizza Configuration
   const refreshPizzaConfig = useCallback(async () => {
     try {
-      const [fRes, sRes, cRes, tRes] = await Promise.all([
-        fetch('/api/pizza-management/flavors'),
-        fetch('/api/pizza-management/sizes'),
-        fetch('/api/pizza-management/crusts'),
-        fetch('/api/pizza-management/toppings'),
-      ]);
-      const [fData, sData, cData, tData] = await Promise.all([
-        fRes.json(),
-        sRes.json(),
-        cRes.json(),
-        tRes.json(),
-      ]);
+      // One request instead of four; `all=1` keeps inactive items for the management screen.
+      const res = await fetch('/api/pos/pizza-config?all=1');
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
       setPizzaConfig({
-        flavors: fData.flavors || [],
-        sizes: sData.sizes || [],
-        crusts: cData.crusts || [],
-        toppings: tData.toppings || [],
+        flavors: data.flavors || [],
+        sizes: data.sizes || [],
+        crusts: data.crusts || [],
+        toppings: data.toppings || [],
       });
-    } catch {}
+    } catch (error) {
+      console.error('Failed to load pizza configuration', error);
+    }
   }, []);
 
   // 6. Fetch Restaurant Tables
@@ -235,7 +215,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const res = await fetch('/api/tables', { cache: 'no-store' });
       const data = await res.json();
       if (data.tables) setTables(data.tables);
-    } catch {}
+    } catch (error) {
+      console.error('AppContext: refreshTables failed', error);
+    }
   }, []);
 
   // 7. Fetch Delivery Riders
@@ -244,7 +226,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const res = await fetch('/api/riders', { cache: 'no-store' });
       const data = await res.json();
       if (data.riders) setRiders(data.riders);
-    } catch {}
+    } catch (error) {
+      console.error('AppContext: refreshRiders failed', error);
+    }
   }, []);
 
   // 8. Fetch Customers
@@ -253,7 +237,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const res = await fetch('/api/pos/customers');
       const data = await res.json();
       if (data.customers) setCustomers(data.customers);
-    } catch {}
+    } catch (error) {
+      console.error('AppContext: refreshCustomers failed', error);
+    }
   }, []);
 
   // 9. Fetch Employees
@@ -262,7 +248,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const res = await fetch('/api/employees');
       const data = await res.json();
       if (data.employees) setEmployees(data.employees);
-    } catch {}
+    } catch (error) {
+      console.error('AppContext: refreshEmployees failed', error);
+    }
   }, []);
 
   const pathnameRef = React.useRef<string | null>(pathname);
@@ -272,12 +260,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const knownOrderIdsRef = React.useRef<Set<string>>(new Set());
   const isInitialLoadRef = React.useRef<boolean>(true);
-  const [newOrderAlert, setNewOrderAlert] = useState<any | null>(null);
+  const [newOrderAlert, setNewOrderAlert] = useState<OrderRecord | null>(null);
 
   // Sound Chime Generator using Web Audio API
   const playOrderNotificationChime = useCallback(() => {
     try {
-      const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+      const AudioCtx = window.AudioContext || (window as WindowWithWebkitAudio).webkitAudioContext;
       if (!AudioCtx) return;
       const ctx = new AudioCtx();
       if (ctx.state === 'suspended') {
@@ -301,19 +289,24 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       playTone(523.25, 0.0, 0.25);
       playTone(659.25, 0.2, 0.25);
       playTone(783.99, 0.4, 0.45);
-    } catch {}
+    } catch (error) {
+      console.error('AppContext: playOrderNotificationChime failed', error);
+    }
   }, []);
 
   // Unlock AudioContext on first user interaction
   useEffect(() => {
     const unlockAudio = () => {
       try {
-        const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+        const AudioCtx =
+          window.AudioContext || (window as WindowWithWebkitAudio).webkitAudioContext;
         if (AudioCtx) {
           const ctx = new AudioCtx();
           if (ctx.state === 'suspended') ctx.resume();
         }
-      } catch {}
+      } catch (error) {
+        console.error('AppContext: audio unlock failed', error);
+      }
     };
     window.addEventListener('click', unlockAudio, { once: true });
     window.addEventListener('pointerdown', unlockAudio, { once: true });
@@ -329,7 +322,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const res = await fetch('/api/inventory');
       const data = await res.json();
       if (data.items) setInventoryItems(data.items);
-    } catch {}
+    } catch (error) {
+      console.error('AppContext: refreshInventory failed', error);
+    }
   }, []);
 
   // 11. Fetch Orders & Alert on New Orders
@@ -338,7 +333,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const res = await fetch('/api/orders?range=today&limit=50', { cache: 'no-store' });
       const data = await res.json();
       if (data.orders && Array.isArray(data.orders)) {
-        const fetchedOrders: any[] = data.orders;
+        const fetchedOrders: OrderRecord[] = data.orders;
 
         if (isInitialLoadRef.current) {
           fetchedOrders.forEach((o) => knownOrderIdsRef.current.add(o.id));
@@ -359,20 +354,30 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
               setNewOrderAlert(newest);
 
               newOrders.forEach((newOrder) => {
-                const itemsSummary = Array.isArray(newOrder.items) && newOrder.items.length > 0
-                  ? newOrder.items.map((i: any) => `${i.quantity}× ${i.productName}`).join(', ')
-                  : 'Items ordered';
+                const itemsSummary =
+                  Array.isArray(newOrder.items) && newOrder.items.length > 0
+                    ? newOrder.items.map((i) => `${i.quantity}× ${i.productName}`).join(', ')
+                    : 'Items ordered';
 
-                const customerName = newOrder.customer?.name || newOrder.customerName || 'Online Customer';
-                const customerPhone = newOrder.customer?.phone || newOrder.customerPhone || '';
-                const orderTypeLabel = newOrder.orderType === 'DELIVERY' ? '🚚 DELIVERY' : newOrder.orderType === 'DINE_IN' ? '🍽️ DINE IN' : '🛍️ TAKEAWAY';
+                const customerName = newOrder.customer?.name || 'Online Customer';
+                const customerPhone = newOrder.customer?.phone || '';
+                const orderTypeLabel =
+                  newOrder.orderType === 'DELIVERY'
+                    ? '🚚 DELIVERY'
+                    : newOrder.orderType === 'DINE_IN'
+                      ? '🍽️ DINE IN'
+                      : '🛍️ TAKEAWAY';
                 const isOnline = newOrder.source === 'ONLINE';
 
                 toast.custom(
                   () => (
-                    <div className={`w-full max-w-md bg-slate-900 border-2 ${isOnline ? 'border-amber-500 shadow-amber-500/20' : 'border-blue-500'} rounded-2xl p-4 shadow-2xl text-slate-100 flex flex-col space-y-2 animate-in slide-in-from-top-3`}>
+                    <div
+                      className={`w-full max-w-md bg-slate-900 border-2 ${isOnline ? 'border-amber-500 shadow-amber-500/20' : 'border-blue-500'} rounded-2xl p-4 shadow-2xl text-slate-100 flex flex-col space-y-2 animate-in slide-in-from-top-3`}
+                    >
                       <div className="flex items-center justify-between">
-                        <span className={`px-2.5 py-0.5 rounded-full font-black text-[11px] uppercase tracking-wider ${isOnline ? 'bg-amber-500 text-slate-950' : 'bg-blue-500 text-white'}`}>
+                        <span
+                          className={`px-2.5 py-0.5 rounded-full font-black text-[11px] uppercase tracking-wider ${isOnline ? 'bg-amber-500 text-slate-950' : 'bg-blue-500 text-white'}`}
+                        >
                           {isOnline ? '🌐 NEW ONLINE ORDER' : '🔔 NEW ORDER RECEIVED'}
                         </span>
                         <span className="font-mono text-xs font-black text-amber-400">
@@ -405,7 +410,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
                       </div>
                     </div>
                   ),
-                  { duration: 12000 }
+                  { duration: 12000 },
                 );
               });
             }
@@ -414,7 +419,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
         setOrders(fetchedOrders);
       }
-    } catch {}
+    } catch (error) {
+      console.error('AppContext: refreshOrders failed', error);
+    }
   }, [playOrderNotificationChime]);
 
   // Order polling (every 3s) — only for a verified staff user on a staff page,
@@ -555,7 +562,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
                 </span>
               </div>
               <p className="text-xs font-bold text-slate-100 truncate mt-0.5">
-                {newOrderAlert.customer?.name || newOrderAlert.customerName || 'Online Customer'} ({newOrderAlert.customer?.phone || newOrderAlert.customerPhone || 'N/A'})
+                {newOrderAlert.customer?.name || 'Online Customer'} (
+                {newOrderAlert.customer?.phone || 'N/A'})
               </p>
               <p className="text-[11px] text-amber-300 font-medium truncate">
                 Rs. {newOrderAlert.grandTotal} • {newOrderAlert.orderType}

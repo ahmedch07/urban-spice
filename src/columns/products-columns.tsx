@@ -3,13 +3,17 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Package, Edit2, Trash2 } from 'lucide-react';
 import { formatCurrency } from '@/lib/utils';
+import type { ProductItem } from '@/lib/types';
 
 interface ProductColumnsProps {
-  onEdit: (product: any) => void;
+  onEdit: (product: ProductItem) => void;
   onDelete: (id: string) => void;
 }
 
-export function getProductColumns({ onEdit, onDelete }: ProductColumnsProps): ColumnDef<any>[] {
+export function getProductColumns({
+  onEdit,
+  onDelete,
+}: ProductColumnsProps): ColumnDef<ProductItem>[] {
   return [
     {
       header: 'Item',
@@ -38,18 +42,12 @@ export function getProductColumns({ onEdit, onDelete }: ProductColumnsProps): Co
     },
     {
       header: 'Category',
-      cell: (p) => (
-        <Badge variant="secondary">
-          {p.category?.name || 'Unassigned'}
-        </Badge>
-      ),
+      cell: (p) => <Badge variant="secondary">{p.category?.name || 'Unassigned'}</Badge>,
     },
     {
       header: 'Base Price',
       cell: (p) => (
-        <span className="font-mono font-bold text-amber-400">
-          {formatCurrency(p.basePrice)}
-        </span>
+        <span className="font-mono font-bold text-amber-400">{formatCurrency(p.basePrice)}</span>
       ),
     },
     {
@@ -60,9 +58,7 @@ export function getProductColumns({ onEdit, onDelete }: ProductColumnsProps): Co
       header: 'Type',
       cell: (p) =>
         p.isPizza ? (
-          <Badge variant="default">
-            Pizza (Multi-Size)
-          </Badge>
+          <Badge variant="default">Pizza (Multi-Size)</Badge>
         ) : (
           <Badge variant="secondary" className="border-blue-500/20 text-blue-400 bg-blue-500/10">
             Standard Item
@@ -74,12 +70,7 @@ export function getProductColumns({ onEdit, onDelete }: ProductColumnsProps): Co
       align: 'right',
       cell: (p) => (
         <div className="flex items-center justify-end space-x-2">
-          <Button
-            variant="secondary"
-            size="icon"
-            onClick={() => onEdit(p)}
-            title="Edit Product"
-          >
+          <Button variant="secondary" size="icon" onClick={() => onEdit(p)} title="Edit Product">
             <Edit2 className="w-3.5 h-3.5" />
           </Button>
           <Button

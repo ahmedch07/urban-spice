@@ -1,5 +1,16 @@
-import { ChevronRight, Home, ShoppingBag, UtensilsCrossed, X } from "lucide-react";
-import { Button } from "@/components/ui/button";
+'use client';
+
+import { MessageCircle, Phone, ShoppingBag, X } from 'lucide-react';
+import {
+  Sheet,
+  SheetClose,
+  SheetContent,
+  SheetDescription,
+  SheetTitle,
+} from '@/components/ui/sheet';
+import { cn } from '@/lib/utils';
+import { formatMoney, getCategoryBucket } from './menu-utils';
+import type { Product } from './types';
 
 type CategoryItem = {
   id: string;
@@ -8,155 +19,206 @@ type CategoryItem = {
 };
 
 type CustomerMenuDrawerProps = {
-  onClose: () => void;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
   onHome: () => void;
   onCart: () => void;
   categories?: CategoryItem[];
+  products?: Product[];
   selectedCategory?: string;
   onSelectCategory?: (id: string) => void;
+  storeLogo?: string;
+  storeName?: string;
+  storePhone?: string;
+  whatsappNumber?: string;
+  cartCount?: number;
+  cartTotal?: number;
 };
 
+const DEFAULT_PHONE = '0300-5225898';
+
+/** wa.me needs the number in international form without "+" or a leading 0. */
+function toWhatsAppNumber(value: string) {
+  const digits = value.replace(/\D/g, '');
+  return digits.startsWith('0') ? `92${digits.slice(1)}` : digits;
+}
+
 export function CustomerMenuDrawer({
-  onClose,
+  open,
+  onOpenChange,
   onHome,
   onCart,
   categories = [],
-  selectedCategory = "all",
+  products = [],
+  selectedCategory = 'all',
   onSelectCategory,
+  storeLogo,
+  storeName,
+  storePhone,
+  whatsappNumber,
+  cartCount = 0,
+  cartTotal = 0,
 }: CustomerMenuDrawerProps) {
-  const links = [
-    { label: "Home", icon: Home, onClick: onHome },
-    { label: "Cart", icon: ShoppingBag, onClick: onCart },
+  const name = storeName || 'Urban Spice';
+  const logo = storeLogo || '/logo.png';
+  const phone = storePhone || DEFAULT_PHONE;
+  const whatsapp = toWhatsAppNumber(whatsappNumber || phone);
+
+  const visibleCategories = categories.filter((category) => (category.itemCount ?? 0) > 0);
+  const totalItems = visibleCategories.reduce(
+    (sum, category) => sum + (category.itemCount ?? 0),
+    0,
+  );
+
+  const coverFor = (categoryId: string) =>
+    products.find(
+      (product) => product.image && getCategoryBucket(product.category?.name || '') === categoryId,
+    )?.image || logo;
+
+  const close = () => onOpenChange(false);
+  const select = (id: string) => {
+    onSelectCategory?.(id);
+    close();
+  };
+
+  const rows = [
+    { id: 'all', name: 'Full menu', itemCount: totalItems, image: logo },
+    ...visibleCategories.map((category) => ({ ...category, image: coverFor(category.id) })),
   ];
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm transition-opacity" role="presentation">
-      <aside
-        aria-label="Customer menu"
-        className="h-full w-[min(22rem,88vw)] bg-white p-5 shadow-2xl flex flex-col justify-between overflow-hidden"
+    <Sheet open={open} onOpenChange={onOpenChange}>
+      <SheetContent
+        side="left"
+        hideClose
+        className="flex w-[min(22rem,88vw)] flex-col gap-0 border-r-0 bg-[#fffaf5] p-0 sm:max-w-none"
       >
-        <div className="flex-1 overflow-y-auto pr-1">
-          {/* Header */}
-          <div className="flex items-center justify-between border-b border-stone-100 pb-4 sticky top-0 bg-white z-10">
-            <div>
-              <p className="text-[10px] font-black uppercase tracking-[0.18em] text-[#a4854f]">Urban Spice</p>
-              <h2 className="mt-1 text-xl font-black text-[#78001b]">Menu & Navigation</h2>
-            </div>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              className="rounded-full text-[#78001b] hover:bg-rose-50"
-              onClick={onClose}
-              aria-label="Close menu"
-            >
-              <X className="h-5 w-5" />
-            </Button>
-          </div>
+        {/* Brand */}
+        <div className="relative bg-[#4a0a18] px-5 pb-12 pt-6 text-white">
+          <SheetClose
+            className="absolute right-4 top-4 grid h-9 w-9 place-items-center rounded-full bg-white/10 text-white transition-colors hover:bg-[#d7b56d] hover:text-[#4a0a18] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d7b56d]"
+            aria-label="Close menu"
+          >
+            <X className="h-4 w-4" />
+          </SheetClose>
+          <button
+            type="button"
+            onClick={() => {
+              onHome();
+              close();
+            }}
+            className="flex items-center gap-3 rounded-2xl text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d7b56d]"
+          >
+            <img
+              src={logo}
+              alt=""
+              className="h-14 w-14 rounded-full object-cover ring-2 ring-[#d7b56d] ring-offset-2 ring-offset-[#4a0a18]"
+            />
+            <span>
+              <SheetTitle className="text-xl font-black leading-tight text-white">
+                {name}
+              </SheetTitle>
+              <SheetDescription className="mt-0.5 text-xs font-medium text-rose-100/70">
+                Delivery &amp; takeaway
+              </SheetDescription>
+            </span>
+          </button>
+        </div>
 
-          {/* Quick Nav Links */}
-          <nav className="mt-4 space-y-1">
-            {links.map(({ label, icon: Icon, onClick }) => (
-              <Button
-                key={label}
-                type="button"
-                variant="ghost"
-                className="h-11 w-full justify-start gap-3 rounded-xl px-3 text-sm font-bold text-[#4a0a18] hover:bg-rose-50 hover:text-[#78001b]"
-                onClick={() => {
-                  onClick();
-                  onClose();
-                }}
-              >
-                <Icon className="h-4 w-4 text-[#c4002c]" />
-                {label}
-              </Button>
-            ))}
-          </nav>
+        {/* Order summary */}
+        <button
+          type="button"
+          onClick={() => {
+            onCart();
+            close();
+          }}
+          className="group relative z-10 mx-4 -mt-8 flex items-center gap-3 rounded-2xl bg-white p-3 text-left shadow-lg shadow-[#4a0a18]/10 ring-1 ring-stone-200/70 transition hover:ring-[#d7b56d] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#78001b]"
+        >
+          <span className="relative grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-[#fff1e6] text-[#78001b]">
+            <ShoppingBag className="h-5 w-5" />
+            {cartCount > 0 && (
+              <span className="absolute -right-1.5 -top-1.5 grid h-5 min-w-5 place-items-center rounded-full bg-[#78001b] px-1 text-[10px] font-black text-white">
+                {cartCount}
+              </span>
+            )}
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-sm font-black text-[#3d0a16]">Your order</span>
+            <span className="block truncate text-xs text-stone-500">
+              {cartCount > 0
+                ? `${cartCount} ${cartCount === 1 ? 'item' : 'items'} · ${formatMoney(cartTotal)}`
+                : 'Nothing added yet'}
+            </span>
+          </span>
+          <span className="rounded-full bg-[#4a0a18] px-3 py-1.5 text-xs font-bold text-white transition-colors group-hover:bg-[#78001b]">
+            {cartCount > 0 ? 'Checkout' : 'View'}
+          </span>
+        </button>
 
-          {/* Category Section Header */}
-          {categories.length > 0 && (
-            <div className="mt-6">
-              <div className="flex items-center justify-between px-1 mb-2">
-                <p className="text-[11px] font-black uppercase tracking-[0.16em] text-[#a4854f]">
-                  Menu Categories
-                </p>
-                <span className="text-[10px] font-bold text-stone-400">
-                  {categories.length} Categories
-                </span>
-              </div>
-
-              <div className="space-y-1">
-                {/* All items button */}
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (onSelectCategory) onSelectCategory("all");
-                    onClose();
-                  }}
-                  className={`flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-xs font-bold transition-colors ${
-                    selectedCategory === "all"
-                      ? "bg-[#78001b] text-white shadow-sm"
-                      : "text-stone-700 hover:bg-rose-50 hover:text-[#78001b]"
-                  }`}
-                >
-                  <div className="flex items-center gap-2.5">
-                    <UtensilsCrossed className={`h-4 w-4 ${selectedCategory === "all" ? "text-amber-400" : "text-[#c4002c]"}`} />
-                    <span>All Menu Items</span>
-                  </div>
-                  <ChevronRight className={`h-3.5 w-3.5 ${selectedCategory === "all" ? "text-white" : "text-stone-400"}`} />
-                </button>
-
-                {categories.map((cat) => {
-                  const isActive = selectedCategory === cat.id;
-                  return (
-                    <button
-                      key={cat.id}
-                      type="button"
-                      onClick={() => {
-                        if (onSelectCategory) onSelectCategory(cat.id);
-                        onClose();
-                      }}
-                      className={`flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-xs font-bold transition-colors ${
-                        isActive
-                          ? "bg-[#78001b] text-white shadow-sm"
-                          : "text-stone-700 hover:bg-rose-50 hover:text-[#78001b]"
-                      }`}
+        {/* Categories */}
+        <nav aria-label="Menu categories" className="mt-5 flex-1 overflow-y-auto px-3 pb-4">
+          <p className="px-2 pb-2 text-sm font-black text-[#3d0a16]">Browse the menu</p>
+          <ul className="space-y-0.5">
+            {rows.map((row) => {
+              const isActive = selectedCategory === row.id;
+              return (
+                <li key={row.id}>
+                  <button
+                    type="button"
+                    onClick={() => select(row.id)}
+                    aria-current={isActive ? 'page' : undefined}
+                    className={cn(
+                      'relative flex w-full items-center gap-3 rounded-xl py-2 pl-3 pr-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#78001b]',
+                      isActive ? 'bg-[#f6e6d6]' : 'hover:bg-[#f9efe4]',
+                    )}
+                  >
+                    {isActive && (
+                      <span className="absolute inset-y-2 left-0 w-1 rounded-r-full bg-[#78001b]" />
+                    )}
+                    <img
+                      src={row.image}
+                      alt=""
+                      loading="lazy"
+                      className="h-11 w-11 shrink-0 rounded-lg bg-stone-100 object-cover"
+                    />
+                    <span
+                      className={cn(
+                        'flex-1 truncate text-[15px] font-bold',
+                        isActive ? 'text-[#78001b]' : 'text-[#3d0a16]',
+                      )}
                     >
-                      <div className="flex items-center gap-2.5">
-                        <span className={`grid h-6 w-6 place-items-center rounded-lg text-xs font-black ${
-                          isActive ? "bg-white/20 text-white" : "bg-rose-50 text-[#c4002c]"
-                        }`}>
-                          {cat.name.charAt(0)}
-                        </span>
-                        <span>{cat.name}</span>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        {typeof cat.itemCount === "number" && (
-                          <span
-                            className={`rounded-full px-2 py-0.5 text-[10px] font-black ${
-                              isActive
-                                ? "bg-white/20 text-white"
-                                : "bg-stone-100 text-stone-500"
-                            }`}
-                          >
-                            {cat.itemCount}
-                          </span>
-                        )}
-                        <ChevronRight className={`h-3.5 w-3.5 ${isActive ? "text-white" : "text-stone-300"}`} />
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-        </div>
+                      {row.name}
+                    </span>
+                    <span className="text-xs font-medium tabular-nums text-stone-400">
+                      {row.itemCount}
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </nav>
 
-        {/* Footer info inside sidebar */}
-        <div className="border-t border-stone-100 pt-3 mt-2 text-center shrink-0">
-          <p className="text-[11px] font-bold text-stone-400">Urban Spice — Ultimate Taste</p>
+        {/* Contact */}
+        <div className="grid grid-cols-2 gap-2 border-t border-stone-200/70 bg-white p-4">
+          <a
+            href={`tel:${phone.replace(/[^0-9+]/g, '')}`}
+            className="flex items-center justify-center gap-2 rounded-xl border border-stone-200 py-2.5 text-sm font-bold text-[#3d0a16] transition-colors hover:border-[#4a0a18] hover:bg-[#4a0a18] hover:text-white"
+          >
+            <Phone className="h-4 w-4" />
+            Call
+          </a>
+          <a
+            href={`https://wa.me/${whatsapp}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="flex items-center justify-center gap-2 rounded-xl bg-emerald-600 py-2.5 text-sm font-bold text-white transition-colors hover:bg-emerald-700"
+          >
+            <MessageCircle className="h-4 w-4" />
+            WhatsApp
+          </a>
         </div>
-      </aside>
-    </div>
+      </SheetContent>
+    </Sheet>
   );
 }

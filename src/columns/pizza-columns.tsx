@@ -3,15 +3,20 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Pizza, Edit2, Trash2 } from 'lucide-react';
 import { formatCurrency } from '@/lib/utils';
+import type { CrustItem, PizzaFlavorItem, PizzaSizeItem, ToppingItem } from '@/lib/types';
 
 interface FlavorColumnsProps {
-  sizes: any[];
-  onEdit: (flavor: any) => void;
+  sizes: PizzaSizeItem[];
+  onEdit: (flavor: PizzaFlavorItem) => void;
   onDelete: (id: string) => void;
 }
 
-export function getFlavorColumns({ sizes, onEdit, onDelete }: FlavorColumnsProps): ColumnDef<any>[] {
-  const cols: ColumnDef<any>[] = [
+export function getFlavorColumns({
+  sizes,
+  onEdit,
+  onDelete,
+}: FlavorColumnsProps): ColumnDef<PizzaFlavorItem>[] {
+  const cols: ColumnDef<PizzaFlavorItem>[] = [
     {
       header: 'Flavor Name',
       cell: (f) => (
@@ -42,7 +47,7 @@ export function getFlavorColumns({ sizes, onEdit, onDelete }: FlavorColumnsProps
       header: `${s.name} (${s.code})`,
       align: 'center',
       cell: (f) => {
-        const priceObj = f.flavorPrices?.find((fp: any) => fp.sizeId === s.id);
+        const priceObj = f.flavorPrices?.find((fp) => fp.sizeId === s.id);
         return (
           <span className="font-mono font-bold text-amber-400">
             {priceObj ? formatCurrency(priceObj.price) : <span className="text-slate-600">-</span>}
@@ -57,11 +62,7 @@ export function getFlavorColumns({ sizes, onEdit, onDelete }: FlavorColumnsProps
     align: 'right',
     cell: (f) => (
       <div className="flex items-center justify-end space-x-2">
-        <Button
-          variant="secondary"
-          size="icon"
-          onClick={() => onEdit(f)}
-        >
+        <Button variant="secondary" size="icon" onClick={() => onEdit(f)}>
           <Edit2 className="w-3.5 h-3.5" />
         </Button>
         <Button
@@ -80,11 +81,11 @@ export function getFlavorColumns({ sizes, onEdit, onDelete }: FlavorColumnsProps
 }
 
 interface SizeColumnsProps {
-  onEdit: (size: any) => void;
+  onEdit: (size: PizzaSizeItem) => void;
   onDelete: (id: string) => void;
 }
 
-export function getSizeColumns({ onEdit, onDelete }: SizeColumnsProps): ColumnDef<any>[] {
+export function getSizeColumns({ onEdit, onDelete }: SizeColumnsProps): ColumnDef<PizzaSizeItem>[] {
   return [
     {
       header: 'Size Label',
@@ -108,11 +109,7 @@ export function getSizeColumns({ onEdit, onDelete }: SizeColumnsProps): ColumnDe
       align: 'right',
       cell: (s) => (
         <div className="flex items-center justify-end space-x-2">
-          <Button
-            variant="secondary"
-            size="icon"
-            onClick={() => onEdit(s)}
-          >
+          <Button variant="secondary" size="icon" onClick={() => onEdit(s)}>
             <Edit2 className="w-3.5 h-3.5" />
           </Button>
           <Button
@@ -129,12 +126,15 @@ export function getSizeColumns({ onEdit, onDelete }: SizeColumnsProps): ColumnDe
   ];
 }
 
-interface GenericColumnsProps {
-  onEdit: (item: any) => void;
+interface GenericColumnsProps<T> {
+  onEdit: (item: T) => void;
   onDelete: (id: string) => void;
 }
 
-export function getCrustColumns({ onEdit, onDelete }: GenericColumnsProps): ColumnDef<any>[] {
+export function getCrustColumns({
+  onEdit,
+  onDelete,
+}: GenericColumnsProps<CrustItem>): ColumnDef<CrustItem>[] {
   return [
     {
       header: 'Crust Name',
@@ -154,11 +154,7 @@ export function getCrustColumns({ onEdit, onDelete }: GenericColumnsProps): Colu
       align: 'right',
       cell: (c) => (
         <div className="flex items-center justify-end space-x-2">
-          <Button
-            variant="secondary"
-            size="icon"
-            onClick={() => onEdit(c)}
-          >
+          <Button variant="secondary" size="icon" onClick={() => onEdit(c)}>
             <Edit2 className="w-3.5 h-3.5" />
           </Button>
           <Button
@@ -175,7 +171,10 @@ export function getCrustColumns({ onEdit, onDelete }: GenericColumnsProps): Colu
   ];
 }
 
-export function getToppingColumns({ onEdit, onDelete }: GenericColumnsProps): ColumnDef<any>[] {
+export function getToppingColumns({
+  onEdit,
+  onDelete,
+}: GenericColumnsProps<ToppingItem>): ColumnDef<ToppingItem>[] {
   return [
     {
       header: 'Topping Name',
@@ -192,20 +191,14 @@ export function getToppingColumns({ onEdit, onDelete }: GenericColumnsProps): Co
     },
     {
       header: 'Stock Level',
-      cell: (t) => (
-        <span className="font-mono text-slate-300">{t.stock} servings</span>
-      ),
+      cell: (t) => <span className="font-mono text-slate-300">{t.stock} servings</span>,
     },
     {
       header: 'Actions',
       align: 'right',
       cell: (t) => (
         <div className="flex items-center justify-end space-x-2">
-          <Button
-            variant="secondary"
-            size="icon"
-            onClick={() => onEdit(t)}
-          >
+          <Button variant="secondary" size="icon" onClick={() => onEdit(t)}>
             <Edit2 className="w-3.5 h-3.5" />
           </Button>
           <Button

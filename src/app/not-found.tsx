@@ -1,8 +1,8 @@
-import Link from "next/link";
-import { ArrowLeft, Pizza } from "lucide-react";
+import Link from 'next/link';
+import { ArrowLeft, Pizza } from 'lucide-react';
 
 export const metadata = {
-  title: "Page not found | Urban Spice",
+  title: 'Page not found | Urban Spice',
 };
 
 export default function NotFound() {

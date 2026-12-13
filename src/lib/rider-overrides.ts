@@ -16,11 +16,11 @@ export function mergeRiderOverrides(riders: RiderItem[]): RiderItem[] {
   const overrides = getRiderOverrides();
   const serverRiders = riders.filter((rider) => !(rider.id in overrides));
   const overriddenRiders = Object.values(overrides).filter(
-    (rider): rider is RiderItem => rider !== null && rider.active !== false
+    (rider): rider is RiderItem => rider !== null && rider.active !== false,
   );
 
   return [...serverRiders, ...overriddenRiders].sort((first, second) =>
-    first.name.localeCompare(second.name)
+    first.name.localeCompare(second.name),
   );
 }
 
