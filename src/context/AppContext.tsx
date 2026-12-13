@@ -94,7 +94,7 @@ interface AppContextType {
   inventoryItems: any[];
   orders: any[];
   isGlobalLoading: boolean;
-  refreshUser: () => Promise<void>;
+  refreshUser: () => Promise<UserSession | null>;
   refreshSettings: () => Promise<void>;
   refreshCategories: () => Promise<void>;
   refreshProducts: () => Promise<void>;
@@ -149,7 +149,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [isGlobalLoading, setIsGlobalLoading] = useState<boolean>(true);
 
   // 1. Fetch User Session
-  const refreshUser = useCallback(async () => {
+  const refreshUser = useCallback(async (): Promise<UserSession | null> => {
     try {
       const res = await fetch('/api/auth/me', { cache: 'no-store' });
       const data = await res.json();
@@ -158,13 +158,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         try {
           localStorage.setItem('urban_spice_cached_user', JSON.stringify(data.user));
         } catch {}
-      } else {
-        setCurrentUser(null);
-        try {
-          localStorage.removeItem('urban_spice_cached_user');
-        } catch {}
+        return data.user;
       }
-    } catch {}
+      setCurrentUser(null);
+      try {
+        localStorage.removeItem('urban_spice_cached_user');
+      } catch {}
+      return null;
+    } catch {
+      return null;
+    }
   }, []);
 
   // 2. Fetch Store Settings
@@ -262,6 +265,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     } catch {}
   }, []);
 
+  const pathnameRef = React.useRef<string | null>(pathname);
+  useEffect(() => {
+    pathnameRef.current = pathname;
+  }, [pathname]);
+
   const knownOrderIdsRef = React.useRef<Set<string>>(new Set());
   const isInitialLoadRef = React.useRef<boolean>(true);
   const [newOrderAlert, setNewOrderAlert] = useState<any | null>(null);
@@ -342,7 +350,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             newOrders.forEach((o) => knownOrderIdsRef.current.add(o.id));
 
             // Only trigger notifications if current page is POS / Staff view
-            const isStaffPage = isStaffRoute(pathname);
+            const isStaffPage = isStaffRoute(pathnameRef.current);
 
             if (isStaffPage) {
               playOrderNotificationChime();
@@ -409,10 +417,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     } catch {}
   }, [playOrderNotificationChime]);
 
-  // Automatic Fast Order Polling (every 3s) & Event Listener for instant notifications
+  // Order polling (every 3s) — only for a verified staff user on a staff page,
+  // and paused while the tab is hidden. Public/logged-out pages never poll.
+  const [authChecked, setAuthChecked] = useState(false);
+  const shouldPollOrders = authChecked && !!currentUser && isStaffRoute(pathname);
+
   useEffect(() => {
+    if (!shouldPollOrders) return;
+
     const interval = setInterval(() => {
-      refreshOrders();
+      if (document.visibilityState === 'visible') refreshOrders();
     }, 3000);
 
     const handleStorage = (e: StorageEvent) => {
@@ -433,24 +447,35 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       window.removeEventListener('storage', handleStorage);
       window.removeEventListener('urban_spice_new_online_order', handleCustomEvent);
     };
-  }, [refreshOrders]);
+  }, [refreshOrders, shouldPollOrders]);
 
   // Preload all critical APIs
   const refreshAll = useCallback(async () => {
     setIsGlobalLoading(true);
-    await refreshUser();
-    await Promise.allSettled([
+    const user = await refreshUser();
+    setAuthChecked(true);
+
+    // Public data (customer menu + POS share these)
+    const tasks: Promise<unknown>[] = [
       refreshSettings(),
       refreshCategories(),
       refreshProducts(),
       refreshPizzaConfig(),
-      refreshTables(),
-      refreshRiders(),
-      refreshCustomers(),
-      refreshEmployees(),
-      refreshInventory(),
-      refreshOrders(),
-    ]);
+    ];
+
+    // Staff-only data: skip entirely when nobody is logged in (avoids 401/403 spam)
+    if (user) {
+      tasks.push(
+        refreshTables(),
+        refreshRiders(),
+        refreshCustomers(),
+        refreshInventory(),
+        refreshOrders(),
+      );
+      if (user.role === 'ADMIN') tasks.push(refreshEmployees());
+    }
+
+    await Promise.allSettled(tasks);
     setIsGlobalLoading(false);
   }, [
     refreshUser,
@@ -466,9 +491,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     refreshOrders,
   ]);
 
+  // Context data is only consumed by staff pages (POS, orders, kitchen...).
+  // Public pages (landing, login, 404) load nothing from here. The ref keeps
+  // it to a single load per page visit, even under dev StrictMode re-runs.
+  const onStaffRoute = isStaffRoute(pathname);
+  const hasLoadedRef = React.useRef(false);
   useEffect(() => {
+    if (!onStaffRoute || hasLoadedRef.current) return;
+    hasLoadedRef.current = true;
     refreshAll();
-  }, [refreshAll]);
+  }, [onStaffRoute, refreshAll]);
 
   return (
     <AppContext.Provider

@@ -232,9 +232,12 @@ export function Landing({ initialMenu }: LandingProps) {
         );
       }
     }
-    void loadMenu();
+    // Server already rendered the menu; only fetch on mount if that failed.
+    if (!initialMenu) void loadMenu();
 
-    const refreshInterval = window.setInterval(() => void loadMenu(), 15_000);
+    const refreshInterval = window.setInterval(() => {
+      if (document.visibilityState === "visible") void loadMenu();
+    }, 15_000);
     window.addEventListener("focus", loadMenu);
 
     return () => {

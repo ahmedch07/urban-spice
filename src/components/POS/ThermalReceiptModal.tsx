@@ -129,8 +129,8 @@ export default function ThermalReceiptModal({
                 const itemTotal = Number(item.total ?? item.totalPrice ?? (itemQuantity * itemPrice));
 
                 let rawName = displayProductName(item.productName || 'Item');
-                let size = item.sizeName || '';
-                let crust = item.crustName || '';
+                const size = item.sizeName || '';
+                const crust = item.crustName || '';
 
                 // Clean up duplicated category-flavor strings (e.g. "Urban Special Pizza - Urban Special" -> "Urban Special Pizza")
                 if (rawName.includes(' - ')) {
