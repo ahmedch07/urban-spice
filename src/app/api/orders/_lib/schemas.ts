@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { count, flag, optionalMoney } from '@/lib/validation';
+import { whenMissing } from '@/lib/schemas/fields';
 import { ORDER_STATUSES } from '@/lib/schemas/forms';
 
 /*
@@ -43,7 +44,7 @@ const orderType = z.enum(['DINE_IN', 'TAKEAWAY', 'DELIVERY']);
 const paymentMethod = z.enum(['CASH', 'CARD', 'BANK', 'ONLINE']);
 const paymentStatus = z.enum(['UNPAID', 'PAID', 'PARTIAL']);
 const orderItems = z
-  .array(orderItemSchema, { required_error: 'Cart cannot be empty' })
+  .array(orderItemSchema, whenMissing('Cart cannot be empty'))
   .min(1, 'Cart cannot be empty')
   .max(100, 'Too many items in one order');
 

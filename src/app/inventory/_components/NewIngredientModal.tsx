@@ -14,9 +14,9 @@ const newIngredientSchema = z.object({
   name: z.string().min(1, 'Ingredient name is required'),
   SKU: z.string().min(1, 'SKU is required'),
   unit: z.string().min(1, 'Unit is required'),
-  currentStock: z.coerce.number().min(0, 'Current stock must be non-negative'),
-  minStock: z.coerce.number().min(0, 'Min threshold must be non-negative'),
-  costPerUnit: z.coerce.number().min(0, 'Cost per unit must be non-negative'),
+  currentStock: z.coerce.number<number>().min(0, 'Current stock must be non-negative'),
+  minStock: z.coerce.number<number>().min(0, 'Min threshold must be non-negative'),
+  costPerUnit: z.coerce.number<number>().min(0, 'Cost per unit must be non-negative'),
   supplier: z.string().optional(),
 });
 
