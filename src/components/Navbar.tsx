@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { Clock3, Menu, Sparkles } from 'lucide-react';
+import StoreStatusToggle from '@/components/StoreStatusToggle';
 
 interface NavbarProps {
   title: string;
@@ -46,10 +47,13 @@ export default function Navbar({ title }: NavbarProps) {
           </h1>
         </div>
       </div>
-      <div className="ml-3 flex shrink-0 items-center gap-2 rounded-xl border border-slate-700 bg-slate-900/80 px-2.5 py-2 font-mono text-xs font-bold text-amber-300 shadow-inner sm:px-3 sm:text-sm">
-        <Sparkles className="hidden h-3.5 w-3.5 text-amber-400 sm:block" />
-        <Clock3 className="h-3.5 w-3.5 text-amber-400" />
-        <span className="tabular-nums">{time || '00:00:00 AM'}</span>
+      <div className="ml-3 flex shrink-0 items-center gap-2">
+        <StoreStatusToggle />
+        <div className="hidden shrink-0 items-center gap-2 rounded-xl border border-slate-700 bg-slate-900/80 px-2.5 py-2 font-mono text-xs font-bold text-amber-300 shadow-inner sm:flex sm:px-3 sm:text-sm">
+          <Sparkles className="hidden h-3.5 w-3.5 text-amber-400 sm:block" />
+          <Clock3 className="h-3.5 w-3.5 text-amber-400" />
+          <span className="tabular-nums">{time || '00:00:00 AM'}</span>
+        </div>
       </div>
     </header>
   );

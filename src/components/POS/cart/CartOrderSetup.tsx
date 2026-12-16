@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { CustomerItem, OrderType, RestaurantTableItem, RiderItem } from '@/lib/types';
 import { useApp } from '@/context/AppContext';
+import { OptionSelect } from '@/components/ui/option-select';
 
 const ORDER_TYPE_TABS: {
   type: OrderType;
@@ -131,21 +132,21 @@ export default function CartOrderSetup({
           </div>
 
           {/* Rider select dropdown */}
-          <select
+          <OptionSelect
             value={selectedRider?.id || ''}
-            onChange={(e) => {
-              const r = riders.find((r) => r.id === e.target.value) || null;
-              onSelectRider?.(r);
-            }}
-            className="w-full bg-slate-900 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 font-medium focus:outline-none focus:border-amber-500"
-          >
-            <option value="">-- Assign Rider (Optional) --</option>
-            {riders.map((r) => (
-              <option key={r.id} value={r.id}>
-                {r.name} ({r.phone}) {r.vehicleNo ? `[${r.vehicleNo}]` : ''}
-              </option>
-            ))}
-          </select>
+            onValueChange={(riderId) =>
+              onSelectRider?.(riders.find((r) => r.id === riderId) || null)
+            }
+            aria-label="Delivery rider"
+            options={[
+              { value: '', label: '-- Assign Rider (Optional) --' },
+              ...riders.map((r) => ({
+                value: r.id,
+                label: `${r.name} (${r.phone})${r.vehicleNo ? ` [${r.vehicleNo}]` : ''}`,
+              })),
+            ]}
+            className="h-8 rounded-lg bg-slate-900 px-2.5 py-1.5 font-medium text-slate-200"
+          />
 
           {/* Delivery address from customer */}
           {selectedCustomer?.address ? (

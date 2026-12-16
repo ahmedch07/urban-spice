@@ -18,6 +18,8 @@ import { ProductsHeader } from './_components/ProductsHeader';
 import { CategoryRibbon } from './_components/CategoryRibbon';
 import { ProductModal } from './_components/ProductModal';
 import { CategoryModal } from './_components/CategoryModal';
+import { api } from '@/lib/api-client';
+import { errorMessage } from '@/lib/types';
 
 export default function ProductsPage() {
   const router = useRouter();
@@ -79,18 +81,13 @@ export default function ProductsPage() {
     setIsDeleting(true);
     setDeleteErrorMsg('');
     try {
-      const res = await fetch(`/api/products?id=${deletingProduct.id}`, { method: 'DELETE' });
-      const data = await res.json();
-      if (!res.ok) {
-        setDeleteErrorMsg(data.error || 'Failed to delete product');
-        setIsDeleting(false);
-        return;
-      }
+      await api.delete(`/api/products?id=${deletingProduct.id}`, {
+        errorMessage: 'Failed to delete product',
+      });
       setIsDeleteModalOpen(false);
       refreshProducts();
     } catch (error) {
-      console.error('Failed to delete product', error);
-      setDeleteErrorMsg('Network error deleting product');
+      setDeleteErrorMsg(errorMessage(error, 'Failed to delete product'));
     } finally {
       setIsDeleting(false);
     }

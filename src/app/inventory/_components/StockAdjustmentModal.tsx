@@ -15,6 +15,8 @@ import {
 } from '@/components/ui/select';
 import { X, AlertCircle } from 'lucide-react';
 import type { InventoryItemRecord } from '@/lib/types';
+import { api } from '@/lib/api-client';
+import { errorMessage } from '@/lib/types';
 
 const stockAdjustmentSchema = z.object({
   type: z.enum(['ADD', 'REMOVE', 'WASTE', 'ADJUSTMENT']),
@@ -52,27 +54,20 @@ export function StockAdjustmentModal({
   const onSave = async (values: StockAdjustmentFormValues) => {
     setErrorMsg('');
     try {
-      const res = await fetch('/api/inventory', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+      await api.post(
+        '/api/inventory',
+        {
           actionType: 'STOCK_TRANSACTION',
           inventoryItemId: item.id,
           type: values.type,
           quantity: values.quantity,
           notes: values.notes,
-        }),
-      });
-
-      if (!res.ok) {
-        const data = await res.json();
-        setErrorMsg(data.error || 'Failed to adjust stock');
-        return;
-      }
+        },
+        { errorMessage: 'Failed to adjust stock' },
+      );
       onSuccess();
-    } catch (err) {
-      console.error('Failed to adjust stock', err);
-      setErrorMsg('Network error');
+    } catch (error) {
+      setErrorMsg(errorMessage(error, 'Failed to adjust stock'));
     }
   };
 

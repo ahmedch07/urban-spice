@@ -1,6 +1,7 @@
 import { toast } from '@/components/ui/sonner';
 import type { CartItem, CustomerItem, OrderType, RestaurantTableItem } from '@/lib/types';
 import type { DiscountType } from '@/components/POS/cart-math';
+import { api, ApiError } from '@/lib/api-client';
 
 interface SendToKitchenInput {
   activeOrderId: string | null;
@@ -12,6 +13,20 @@ interface SendToKitchenInput {
   discount: number;
   discountType: DiscountType;
   taxRate: number;
+}
+
+/** Runs the request; a refusal from the server becomes a toast and `false`. */
+async function accepted(request: Promise<unknown>): Promise<boolean> {
+  try {
+    await request;
+    return true;
+  } catch (error) {
+    if (error instanceof ApiError && error.status > 0) {
+      toast.error(error.message);
+      return false;
+    }
+    throw error;
+  }
 }
 
 /**
@@ -32,52 +47,46 @@ export async function sendOrderToKitchen({
 }: SendToKitchenInput): Promise<boolean> {
   if (activeOrderId) {
     // Update existing open table order
-    const res = await fetch(`/api/orders/${activeOrderId}`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        items: cart,
-        tableId: selectedTable?.id || null,
-        tableNo: selectedTable?.name || tableNo || null,
-        orderType,
-        status: 'PENDING',
-        paymentStatus: 'UNPAID',
-      }),
-    });
-
-    if (!res.ok) {
-      const err = await res.json();
-      toast.error(err.error || 'Failed to update kitchen order');
-      return false;
-    }
+    const ok = await accepted(
+      api.put(
+        `/api/orders/${activeOrderId}`,
+        {
+          items: cart,
+          tableId: selectedTable?.id || null,
+          tableNo: selectedTable?.name || tableNo || null,
+          orderType,
+          status: 'PENDING',
+          paymentStatus: 'UNPAID',
+        },
+        { errorMessage: 'Failed to update kitchen order' },
+      ),
+    );
+    if (!ok) return false;
 
     toast.success(`Updated Kitchen Order for ${selectedTable?.name || tableNo}!`);
     return true;
   }
 
   // Create new open table order
-  const res = await fetch('/api/orders', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      customerId: selectedCustomer?.id || null,
-      tableId: selectedTable?.id || null,
-      tableNo: selectedTable?.name || tableNo || null,
-      orderType,
-      items: cart,
-      discount,
-      discountType,
-      tax: taxRate,
-      isPendingPayment: true,
-      paymentStatus: 'UNPAID',
-    }),
-  });
-
-  if (!res.ok) {
-    const err = await res.json();
-    toast.error(err.error || 'Failed to create open order');
-    return false;
-  }
+  const ok = await accepted(
+    api.post(
+      '/api/orders',
+      {
+        customerId: selectedCustomer?.id || null,
+        tableId: selectedTable?.id || null,
+        tableNo: selectedTable?.name || tableNo || null,
+        orderType,
+        items: cart,
+        discount,
+        discountType,
+        tax: taxRate,
+        isPendingPayment: true,
+        paymentStatus: 'UNPAID',
+      },
+      { errorMessage: 'Failed to create open order' },
+    ),
+  );
+  if (!ok) return false;
 
   toast.success(`Order sent to Kitchen for ${selectedTable?.name || tableNo || 'Table'}!`);
   return true;

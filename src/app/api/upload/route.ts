@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
+import { requireUser } from '@/lib/api-auth';
 import { v2 as cloudinary } from 'cloudinary';
-import { getCurrentUser } from '@/lib/auth';
+import { logger } from '@/lib/logger';
 
 cloudinary.config({
   cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
@@ -10,10 +11,8 @@ cloudinary.config({
 
 export async function POST(request: Request) {
   try {
-    const session = await getCurrentUser();
-    if (!session) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
+    const auth = await requireUser();
+    if (!auth.ok) return auth.response;
 
     const formData = await request.formData();
     const file = formData.get('file') as File | null;
@@ -74,7 +73,7 @@ export async function POST(request: Request) {
       message: 'Image uploaded to Cloudinary successfully.',
     });
   } catch (error) {
-    console.error('Cloudinary upload error:', error);
+    logger.error('Cloudinary upload error', error);
     return NextResponse.json({ error: 'Failed to upload image to Cloudinary.' }, { status: 500 });
   }
 }

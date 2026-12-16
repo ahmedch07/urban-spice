@@ -9,11 +9,11 @@ import {
   type RestaurantTableDoc,
 } from '@/lib/db';
 import { assertFieldTypes, loadOrders } from '@/lib/db/orders';
-import { getCurrentUser } from '@/lib/auth';
 import { isValidObjectId } from '@/lib/utils';
 import { requireUser } from '@/lib/api-auth';
 import { z } from 'zod';
 import { count, flag, parseBody, requiredText } from '@/lib/validation';
+import { logger } from '@/lib/logger';
 
 const updateTableSchema = z.object({
   name: requiredText('Table name', 60).optional(),
@@ -74,10 +74,8 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
 
 export async function PUT(request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const session = await getCurrentUser();
-    if (!session) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
+    const auth = await requireUser();
+    if (!auth.ok) return auth.response;
 
     const { id } = await params;
     if (!isValidObjectId(id)) {
@@ -113,7 +111,7 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
 
     return NextResponse.json({ success: true, table: updatedTable });
   } catch (error) {
-    console.error('Update table error:', error);
+    logger.error('Update table error', error);
     return NextResponse.json(
       { error: errorMessage(error, 'Failed to update table') },
       { status: 500 },
@@ -123,13 +121,8 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
 
 export async function DELETE(_request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const session = await getCurrentUser();
-    if (!session || session.role !== 'ADMIN') {
-      return NextResponse.json(
-        { error: 'Only Admin can delete restaurant tables' },
-        { status: 403 },
-      );
-    }
+    const auth = await requireUser(['ADMIN'], 'Only Admin can delete restaurant tables');
+    if (!auth.ok) return auth.response;
 
     const { id } = await params;
     if (!isValidObjectId(id)) {
@@ -170,7 +163,7 @@ export async function DELETE(_request: Request, { params }: { params: Promise<{ 
 
     return NextResponse.json({ success: true, message: 'Table deleted successfully' });
   } catch (error) {
-    console.error('Delete table error:', error);
+    logger.error('Delete table error', error);
     return NextResponse.json(
       { error: errorMessage(error, 'Failed to delete table') },
       { status: 500 },

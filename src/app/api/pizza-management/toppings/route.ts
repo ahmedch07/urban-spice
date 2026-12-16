@@ -8,7 +8,6 @@ import {
   withTransaction,
   type ToppingDoc,
 } from '@/lib/db';
-import { getCurrentUser } from '@/lib/auth';
 import { requireUser } from '@/lib/api-auth';
 import { z } from 'zod';
 import {
@@ -47,10 +46,8 @@ export async function GET() {
 
 export async function POST(request: Request) {
   try {
-    const session = await getCurrentUser();
-    if (!session || session.role !== 'ADMIN') {
-      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
-    }
+    const auth = await requireUser(['ADMIN']);
+    if (!auth.ok) return auth.response;
 
     const parsed = await parseBody(request, createToppingSchema);
     if (!parsed.ok) return parsed.response;
@@ -71,10 +68,8 @@ export async function POST(request: Request) {
 
 export async function PUT(request: Request) {
   try {
-    const session = await getCurrentUser();
-    if (!session || session.role !== 'ADMIN') {
-      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
-    }
+    const auth = await requireUser(['ADMIN']);
+    if (!auth.ok) return auth.response;
 
     const parsed = await parseBody(request, updateToppingSchema);
     if (!parsed.ok) return parsed.response;
@@ -106,10 +101,8 @@ export async function PUT(request: Request) {
 
 export async function DELETE(request: Request) {
   try {
-    const session = await getCurrentUser();
-    if (!session || session.role !== 'ADMIN') {
-      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
-    }
+    const auth = await requireUser(['ADMIN']);
+    if (!auth.ok) return auth.response;
 
     const { searchParams } = new URL(request.url);
     const id = searchParams.get('id');

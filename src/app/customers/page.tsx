@@ -15,6 +15,8 @@ import { useApp } from '@/context/AppContext';
 import type { CustomerItem, OrderRecord } from '@/lib/types';
 import { CustomerProfileModal, type FavoriteProduct } from './_components/CustomerProfileModal';
 import { EditCustomerModal } from './_components/EditCustomerModal';
+import { api } from '@/lib/api-client';
+import { errorMessage } from '@/lib/types';
 
 export default function CustomersPage() {
   const { currentUser, customers, refreshCustomers } = useApp();
@@ -56,8 +58,9 @@ export default function CustomersPage() {
     setIsProfileOpen(true);
 
     try {
-      const res = await fetch(`/api/orders?search=${encodeURIComponent(customer.phone)}`);
-      const data: { orders?: OrderRecord[] } = await res.json();
+      const data = await api.get<{ orders?: OrderRecord[] }>(
+        `/api/orders?search=${encodeURIComponent(customer.phone)}`,
+      );
       if (data.orders) {
         setCustomerOrders(data.orders);
 
@@ -96,22 +99,16 @@ export default function CustomersPage() {
     setIsDeleting(true);
     setDeleteErrorMsg('');
     try {
-      const res = await fetch(`/api/pos/customers?id=${deletingCustomer.id}`, {
-        method: 'DELETE',
+      await api.delete(`/api/pos/customers?id=${deletingCustomer.id}`, {
+        errorMessage: 'Failed to delete customer',
       });
-      const data = await res.json();
-      if (!res.ok) {
-        setDeleteErrorMsg(data.error || 'Failed to delete customer');
-        toast.error(data.error || 'Failed to delete customer');
-        setIsDeleting(false);
-        return;
-      }
       toast.success('Customer deleted successfully');
       setIsDeleteModalOpen(false);
       refreshCustomers();
-    } catch {
-      toast.error('Network error deleting customer');
-      setDeleteErrorMsg('Network error deleting customer');
+    } catch (error) {
+      const message = errorMessage(error, 'Failed to delete customer');
+      toast.error(message);
+      setDeleteErrorMsg(message);
     } finally {
       setIsDeleting(false);
     }

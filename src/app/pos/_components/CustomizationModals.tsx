@@ -44,7 +44,6 @@ export default function CustomizationModals({
         isOpen={modals.sandwichProduct !== null}
         product={modals.sandwichProduct}
         title="Customize Sandwich"
-        extraToppingPrice={150}
         onClose={() => modals.setSandwichProduct(null)}
         onAddToCart={onAddToCart}
       />
@@ -53,8 +52,6 @@ export default function CustomizationModals({
         isOpen={modals.burgerProduct !== null}
         product={modals.burgerProduct}
         title="Customize Burger"
-        extraToppingName="With Cheese"
-        extraToppingPrice={100}
         onClose={() => modals.setBurgerProduct(null)}
         onAddToCart={onAddToCart}
       />
@@ -63,7 +60,6 @@ export default function CustomizationModals({
         isOpen={modals.loadedFriesProduct !== null}
         product={modals.loadedFriesProduct}
         title="Customize Loaded Fries"
-        extraToppingPrice={150}
         onClose={() => modals.setLoadedFriesProduct(null)}
         onAddToCart={onAddToCart}
       />

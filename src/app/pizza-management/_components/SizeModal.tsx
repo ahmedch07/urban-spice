@@ -8,6 +8,8 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { X, AlertCircle } from 'lucide-react';
 import type { PizzaSizeItem } from '@/lib/types';
+import { api } from '@/lib/api-client';
+import { errorMessage } from '@/lib/types';
 
 const sizeSchema = z.object({
   name: z.string().min(1, 'Size name is required'),
@@ -43,39 +45,18 @@ export function SizeModal({ sizeItem, onClose, onSuccess }: SizeModalProps) {
   const onSave = async (values: SizeFormValues) => {
     setSizeError('');
     try {
-      let res;
-      if (sizeItem) {
-        res = await fetch('/api/pizza-management/sizes', {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            id: sizeItem.id,
-            name: values.name,
-            code: values.code.toUpperCase(),
-            sortOrder: values.sortOrder,
-          }),
-        });
-      } else {
-        res = await fetch('/api/pizza-management/sizes', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            name: values.name,
-            code: values.code.toUpperCase(),
-            sortOrder: values.sortOrder,
-          }),
-        });
-      }
-
-      const data = await res.json();
-      if (!res.ok) {
-        setSizeError(data.error || 'Failed to save size');
-        return;
-      }
+      const payload = {
+        name: values.name,
+        code: values.code.toUpperCase(),
+        sortOrder: values.sortOrder,
+      };
+      const options = { errorMessage: 'Failed to save size' };
+      if (sizeItem)
+        await api.put('/api/pizza-management/sizes', { id: sizeItem.id, ...payload }, options);
+      else await api.post('/api/pizza-management/sizes', payload, options);
       onSuccess();
     } catch (error) {
-      console.error('Failed to save pizza size', error);
-      setSizeError('Network error saving size');
+      setSizeError(errorMessage(error, 'Failed to save size'));
     }
   };
 

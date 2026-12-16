@@ -9,6 +9,8 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { X, UserPlus, AlertCircle } from 'lucide-react';
 import { CustomerItem } from '@/lib/types';
+import { api } from '@/lib/api-client';
+import { errorMessage } from '@/lib/types';
 
 interface CustomerModalProps {
   isOpen: boolean;
@@ -55,21 +57,14 @@ export default function CustomerModal({ isOpen, onClose, onSelectCustomer }: Cus
     setFormError('');
 
     try {
-      const res = await fetch('/api/pos/customers', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(values),
+      const data = await api.post<{ customer: CustomerItem }>('/api/pos/customers', values, {
+        errorMessage: 'Failed to create customer',
       });
-      const data = await res.json();
-      if (!res.ok) {
-        setFormError(data.error || 'Failed to create customer');
-        return;
-      }
       reset();
       onSelectCustomer(data.customer);
       onClose();
     } catch (error) {
-      setFormError('Network error creating customer');
+      setFormError(errorMessage(error, 'Failed to create customer'));
     }
   };
 

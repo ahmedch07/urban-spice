@@ -1,10 +1,11 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { SuccessOrder } from './menu-utils';
 import type { CheckoutFormValues } from '@/lib/schemas/forms';
 import type { CartItem, Customer, MenuData, OrderType, PaymentMethod } from './types';
 import { useLocalStorageState } from './use-landing-storage';
+import { api } from '@/lib/api-client';
 
 const defaultCustomer: Customer = { name: '', phone: '', address: '' };
 const emptyCart: CartItem[] = [];
@@ -55,10 +56,14 @@ type UseCheckoutOptions = {
 
 /** Customer details, order options and the public order submission. */
 export function useCheckout({ menu, cart, subtotal, setMessage, onPlaced }: UseCheckoutOptions) {
-  const [customer, setCustomer] = useLocalStorageState<Customer>(
-    'urban-spice-customer',
-    defaultCustomer,
-  );
+  // Customer details are never remembered: every order starts with empty fields.
+  // They live in memory only while this order is being filled in.
+  const [customer, setCustomer] = useState<Customer>(defaultCustomer);
+
+  // Earlier versions saved the details in the browser; remove what is left there.
+  useEffect(() => {
+    window.localStorage.removeItem('urban-spice-customer');
+  }, []);
   const [orderType, setOrderType] = useState<OrderType>('DELIVERY');
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('CASH');
   const [placing, setPlacing] = useState(false);
@@ -79,19 +84,11 @@ export function useCheckout({ menu, cart, subtotal, setMessage, onPlaced }: UseC
 
     setPlacing(true);
     try {
-      const response = await fetch('/api/public/orders', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          customer,
-          orderType,
-          paymentMethod,
-          items: cart,
-        }),
-      });
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok)
-        throw new Error(data.error || `Order could not be placed (error ${response.status}).`);
+      const data = await api.post<{ order?: { invoiceNo?: string; grandTotal?: number } }>(
+        '/api/public/orders',
+        { customer, orderType, paymentMethod, items: cart },
+        { errorMessage: 'Your order could not be placed. Please try again.' },
+      );
       setSuccessOrder({
         invoiceNo: data.order?.invoiceNo,
         createdAt: new Date().toISOString(),
@@ -105,13 +102,12 @@ export function useCheckout({ menu, cart, subtotal, setMessage, onPlaced }: UseC
         storeName: menu?.settings.storeName,
         storeLogo: menu?.settings.storeLogo,
       });
-      window.localStorage.setItem('urban-spice-customer', JSON.stringify(customer));
+      setCustomer(defaultCustomer);
       try {
         window.localStorage.setItem('urban_spice_new_online_order', String(Date.now()));
         window.dispatchEvent(new Event('urban_spice_new_online_order'));
-      } catch (notifyError) {
+      } catch {
         // Best-effort ping to open staff tabs; the order itself already succeeded.
-        console.error('Could not broadcast new online order', notifyError);
       }
       onPlaced();
     } catch (error) {

@@ -1,32 +1,22 @@
 import { NextResponse } from 'next/server';
-import type { Filter } from 'mongodb';
-import { collection, fromDb, toObjectId, type OrderDoc } from '@/lib/db';
+import type { Filter, ObjectId } from 'mongodb';
+import { collection, fromDb, type OrderDoc } from '@/lib/db';
 import { loadOrders } from '@/lib/db/orders';
-import { getCurrentUser } from '@/lib/auth';
-import { findActiveSalesDay } from '@/lib/sales-day';
+import {
+  findActiveSalesDay,
+  findCurrentOrLastSalesDay,
+  getBusinessDateKey,
+  getPeriodStartKey,
+  salesDateOrdersFilter,
+  startOfDateKey,
+  toStoreStatus,
+} from '@/lib/sales-day';
 import { requireUser, MANAGEMENT_ROLES } from '@/lib/api-auth';
 import { badRequest } from '@/lib/validation';
+import { logger } from '@/lib/logger';
 
 const REPORT_PERIODS = ['today', 'week', 'month', 'year'] as const;
 type ReportPeriod = (typeof REPORT_PERIODS)[number];
-
-function getDateRange(period: string, now = new Date()) {
-  const startDate = new Date(now);
-  startDate.setHours(0, 0, 0, 0);
-
-  if (period === 'today') return startDate;
-  if (period === 'week') {
-    startDate.setDate(startDate.getDate() - startDate.getDay());
-    return startDate;
-  }
-  if (period === 'year') {
-    startDate.setMonth(0, 1);
-    return startDate;
-  }
-
-  startDate.setDate(1);
-  return startDate;
-}
 
 export async function GET(request: Request) {
   const auth = await requireUser(MANAGEMENT_ROLES);
@@ -40,30 +30,72 @@ export async function GET(request: Request) {
     }
     const period = periodParam as ReportPeriod;
 
-    const startDate = getDateRange(period);
-    const activeSalesDay = period === 'today' ? await findActiveSalesDay() : null;
-    const orderWhere: Filter<OrderDoc> = {
-      paymentStatus: 'PAID',
-      status: { $nin: ['CANCELLED', 'REFUNDED'] },
-    };
+    // Sales are counted by sales day (Open Store → Close Store), not midnight to
+    // midnight: an order at 3 AM before closing belongs to the day that was open.
+    const [activeSalesDay, shownSalesDay] = await Promise.all([
+      findActiveSalesDay(),
+      period === 'today' ? findCurrentOrLastSalesDay() : Promise.resolve(null),
+    ]);
+    const salesDaysCollection = await collection('SalesDay');
 
-    // “Today” means the manually-opened sales day—not midnight to midnight.
-    // After Close Day there is no open day yet, so “today” has no sales.
-    const salesDayId = period === 'today' ? toObjectId(activeSalesDay?.id) : null;
-    const hasNoOpenDay = period === 'today' && !salesDayId;
-    if (salesDayId) orderWhere.salesDayId = salesDayId;
-    else orderWhere.createdAt = { $gte: startDate };
+    let orderWhere: Filter<OrderDoc> | null;
+    if (period === 'today') {
+      // “Today” is the open sales day; once the store is closed, the day just closed.
+      orderWhere = shownSalesDay ? await salesDateOrdersFilter(shownSalesDay.dateKey) : null;
+    } else {
+      const anchorKey = activeSalesDay?.dateKey ?? getBusinessDateKey();
+      const startKey = getPeriodStartKey(period, anchorKey);
+      const salesDayIds = (
+        await salesDaysCollection
+          .find({ dateKey: { $gte: startKey } }, { projection: { _id: 1 } })
+          .toArray()
+      ).map((d) => d._id);
+      orderWhere = {
+        $or: [
+          { salesDayId: { $in: salesDayIds } },
+          // Orders from before sales days existed fall back to their clock time.
+          { salesDayId: null, createdAt: { $gte: startOfDateKey(startKey) } },
+        ],
+      };
+    }
 
-    // 1. Total Orders & Sales (Only settled & paid orders)
-    const orderDocs = hasNoOpenDay
-      ? []
-      : await (await collection('Order')).find(orderWhere).sort({ createdAt: 1 }).toArray();
+    const orderDocs = orderWhere
+      ? await (
+          await collection('Order')
+        )
+          .find({
+            ...orderWhere,
+            paymentStatus: 'PAID',
+            status: { $nin: ['CANCELLED', 'REFUNDED'] },
+          })
+          .sort({ createdAt: 1 })
+          .toArray()
+      : [];
     const orders = await loadOrders(orderDocs, {
       table: true,
       customer: ['name', 'phone'],
       items: { product: ['costPrice'], toppings: true },
     });
 
+    // Sales-day date of every order, for the daily trend.
+    const salesDayIdsInOrders = [
+      ...new Map(
+        orderDocs
+          .map((o) => o.salesDayId)
+          .filter((id): id is ObjectId => Boolean(id))
+          .map((id) => [id.toHexString(), id]),
+      ).values(),
+    ];
+    const dateKeyBySalesDay = new Map(
+      (salesDayIdsInOrders.length
+        ? await salesDaysCollection
+            .find({ _id: { $in: salesDayIdsInOrders } }, { projection: { _id: 1, dateKey: 1 } })
+            .toArray()
+        : []
+      ).map((d) => [d._id.toHexString(), d.dateKey]),
+    );
+
+    // 1. Total Orders & Sales (Only settled & paid orders)
     const totalOrders = orders.length;
     const totalSales = orders.reduce((sum, o) => sum + o.grandTotal, 0);
     const averageOrderValue = totalOrders > 0 ? totalSales / totalOrders : 0;
@@ -81,14 +113,16 @@ export async function GET(request: Request) {
     // 2. Sales Trend Breakdown (Daily aggregation)
     const salesByDayMap: Record<string, { date: string; sales: number; orders: number }> = {};
     for (const order of orders) {
-      const dayKey = order.createdAt.toISOString().split('T')[0];
+      const dayKey =
+        (order.salesDayId && dateKeyBySalesDay.get(order.salesDayId)) ||
+        getBusinessDateKey(order.createdAt);
       if (!salesByDayMap[dayKey]) {
         salesByDayMap[dayKey] = { date: dayKey, sales: 0, orders: 0 };
       }
       salesByDayMap[dayKey].sales += order.grandTotal;
       salesByDayMap[dayKey].orders += 1;
     }
-    const salesTrend = Object.values(salesByDayMap);
+    const salesTrend = Object.values(salesByDayMap).sort((a, b) => a.date.localeCompare(b.date));
 
     // 3. Payment Method Distribution
     const paymentMap: Record<string, number> = { CASH: 0, CARD: 0, BANK: 0, ONLINE: 0 };
@@ -154,13 +188,10 @@ export async function GET(request: Request) {
       paymentDistribution,
       topProducts,
       lowStockProducts,
-      activeSalesDay: activeSalesDay
-        ? {
-            id: activeSalesDay.id,
-            dateKey: activeSalesDay.dateKey,
-            openedAt: activeSalesDay.openedAt || activeSalesDay.createdAt,
-          }
-        : null,
+      storeOpen: Boolean(activeSalesDay),
+      activeSalesDay: toStoreStatus(activeSalesDay).salesDay,
+      // The sales day the “today” figures are for (null for other periods).
+      salesDay: toStoreStatus(shownSalesDay).salesDay,
       salesOrders: orders.map((order) => ({
         id: order.id,
         invoiceNo: order.invoiceNo,
@@ -177,43 +208,7 @@ export async function GET(request: Request) {
       })),
     });
   } catch (error) {
-    console.error('Reports API error:', error);
+    logger.error('Reports API error', error);
     return NextResponse.json({ error: 'Failed to generate reports' }, { status: 500 });
-  }
-}
-
-export async function POST() {
-  try {
-    const session = await getCurrentUser();
-    if (!session || !['ADMIN', 'MANAGER'].includes(session.role)) {
-      return NextResponse.json(
-        { error: 'Only Admin or Manager can close a sales day' },
-        { status: 403 },
-      );
-    }
-
-    const activeSalesDay = await findActiveSalesDay();
-    if (!activeSalesDay) {
-      return NextResponse.json({ error: 'There is no open sales day to close.' }, { status: 400 });
-    }
-
-    const closed = await (
-      await collection('SalesDay')
-    ).findOneAndUpdate(
-      { _id: toObjectId(activeSalesDay.id) ?? undefined },
-      { $set: { status: 'CLOSED', closedAt: new Date() } },
-      { returnDocument: 'after' },
-    );
-    if (!closed) throw new Error('Record to update not found.');
-    const salesDay = fromDb('SalesDay', closed);
-
-    return NextResponse.json({
-      success: true,
-      salesDay,
-      message: 'Sales day closed. The next order will start a new sales day.',
-    });
-  } catch (error) {
-    console.error('Close sales day error:', error);
-    return NextResponse.json({ error: 'Failed to close sales day' }, { status: 500 });
   }
 }

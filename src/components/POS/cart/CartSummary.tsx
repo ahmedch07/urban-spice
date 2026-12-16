@@ -4,6 +4,7 @@ import { Plus, Minus, Truck, CreditCard, Flame } from 'lucide-react';
 import { formatCurrency } from '@/lib/utils';
 import { OrderType } from '@/lib/types';
 import type { CartTotals, DiscountType } from '../cart-math';
+import { Input } from '@/components/ui/input';
 
 const TAX_PRESETS: { rate: number; label: string }[] = [
   { rate: 0, label: '0% (OFF)' },
@@ -84,12 +85,13 @@ export default function CartSummary({
 
         {showDiscountInput && (
           <div className="flex items-center space-x-2 pt-1 pb-1">
-            <input
+            <Input
               type="number"
               value={discount || ''}
               onChange={(e) => onDiscountChange(parseFloat(e.target.value) || 0)}
               placeholder="Discount value"
-              className="w-full bg-slate-950 border border-slate-800 rounded-lg px-2 py-1 text-xs text-slate-100 font-mono focus:outline-none focus:border-amber-500"
+              aria-label="Discount value"
+              className="h-auto rounded-lg px-2 py-1 font-mono"
             />
             <button
               onClick={() =>
@@ -129,11 +131,12 @@ export default function CartSummary({
                 {label}
               </button>
             ))}
-            <input
+            <Input
               type="number"
               value={taxRate}
               onChange={(e) => onTaxRateChange?.(Math.max(0, parseFloat(e.target.value) || 0))}
-              className="w-14 bg-slate-950 border border-slate-800 rounded px-1.5 py-0.5 text-center font-mono text-xs text-slate-100 focus:outline-none focus:border-amber-500"
+              aria-label="Tax rate (%)"
+              className="h-auto w-14 rounded px-1.5 py-0.5 text-center font-mono"
             />
           </div>
         )}
@@ -159,14 +162,14 @@ export default function CartSummary({
               >
                 <Minus className="h-3.5 w-3.5" />
               </button>
-              <input
+              <Input
                 type="number"
                 min="0"
                 step="1"
                 value={deliveryFee}
                 onChange={(e) => onDeliveryFeeChange?.(Math.max(0, Number(e.target.value) || 0))}
                 aria-label="Delivery fee"
-                className="min-w-0 flex-1 bg-slate-950 border border-slate-800 rounded px-2 py-1 text-center font-mono text-xs text-slate-100 focus:outline-none focus:border-amber-500"
+                className="h-auto w-auto min-w-0 flex-1 rounded px-2 py-1 text-center font-mono"
               />
               <button
                 type="button"

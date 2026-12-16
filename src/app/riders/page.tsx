@@ -15,10 +15,10 @@ import { Truck, Plus, Search, RefreshCw } from 'lucide-react';
 import { RiderFormModal } from './_components/RiderFormModal';
 import { useApp } from '@/context/AppContext';
 import { errorMessage, type RiderItem } from '@/lib/types';
+import { api } from '@/lib/api-client';
 
 async function requestRiders(): Promise<RiderItem[] | undefined> {
-  const res = await fetch('/api/riders?all=true');
-  const data: { riders?: RiderItem[] } = await res.json();
+  const data = await api.get<{ riders?: RiderItem[] }>('/api/riders?all=true');
   return data.riders;
 }
 
@@ -84,21 +84,15 @@ export default function RidersPage() {
   const handleToggleActive = useCallback(
     async (rider: RiderItem) => {
       try {
-        const res = await fetch('/api/riders', {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ id: rider.id, active: !rider.active }),
-        });
-
-        if (!res.ok) {
-          toast.error('Failed to update rider status');
-          return;
-        }
-
+        await api.put(
+          '/api/riders',
+          { id: rider.id, active: !rider.active },
+          { errorMessage: 'Failed to update rider status' },
+        );
         toast.success(`${rider.name} marked as ${!rider.active ? 'Available' : 'Offline'}`);
         fetchRiders();
-      } catch {
-        toast.error('Network error updating rider');
+      } catch (error) {
+        toast.error(errorMessage(error, 'Failed to update rider status'));
       }
     },
     [fetchRiders],
@@ -108,13 +102,9 @@ export default function RidersPage() {
     if (!deletingRider) return;
     setIsDeleting(true);
     try {
-      const res = await fetch(`/api/riders?id=${deletingRider.id}`, { method: 'DELETE' });
-      const data = await res.json();
-
-      if (!res.ok) {
-        throw new Error(data.error || 'Failed to delete rider');
-      }
-
+      await api.delete(`/api/riders?id=${deletingRider.id}`, {
+        errorMessage: 'Failed to delete rider',
+      });
       toast.success('Rider deleted successfully');
       setDeletingRider(null);
       fetchRiders();

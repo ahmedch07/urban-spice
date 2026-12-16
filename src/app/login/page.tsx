@@ -9,6 +9,8 @@ import * as z from 'zod';
 import { Pizza, Lock, Mail, ArrowRight, AlertCircle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { api } from '@/lib/api-client';
+import { errorMessage } from '@/lib/types';
 
 const loginSchema = z.object({
   email: z.string().min(1, 'Email address is required').email('Please enter a valid email address'),
@@ -45,22 +47,14 @@ export default function LoginPage() {
     setServerError('');
 
     try {
-      const res = await fetch('/api/auth/login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...values, expectedRole }),
-      });
-
-      const data = await res.json();
-      if (!res.ok) {
-        setServerError(data.error || 'Authentication failed');
-        return;
-      }
-
+      await api.post(
+        '/api/auth/login',
+        { ...values, expectedRole },
+        { errorMessage: 'Authentication failed' },
+      );
       window.location.assign(expectedRole === 'ADMIN' ? '/dashboard' : '/pos');
-    } catch (err) {
-      console.error('Login request failed', err);
-      setServerError('Connection failed. Please check server.');
+    } catch (error) {
+      setServerError(errorMessage(error, 'Authentication failed'));
     }
   };
 

@@ -9,6 +9,8 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { X, AlertCircle } from 'lucide-react';
 import type { CustomerItem } from '@/lib/types';
+import { api } from '@/lib/api-client';
+import { errorMessage } from '@/lib/types';
 
 export function EditCustomerModal({
   customer,
@@ -41,23 +43,14 @@ export function EditCustomerModal({
   const onUpdate = async (values: CustomerFormValues) => {
     setEditErrorMsg('');
     try {
-      const res = await fetch('/api/pos/customers', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          id: customer.id,
-          ...values,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        setEditErrorMsg(data.error || 'Failed to update customer');
-        return;
-      }
+      await api.put(
+        '/api/pos/customers',
+        { id: customer.id, ...values },
+        { errorMessage: 'Failed to update customer' },
+      );
       onSuccess();
-    } catch (err) {
-      console.error('Failed to update customer', err);
-      setEditErrorMsg('Network error updating customer');
+    } catch (error) {
+      setEditErrorMsg(errorMessage(error, 'Failed to update customer'));
     }
   };
 

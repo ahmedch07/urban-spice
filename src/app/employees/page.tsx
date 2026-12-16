@@ -16,6 +16,8 @@ import type { EmployeeRecord } from '@/lib/types';
 import { useRouter } from 'next/navigation';
 import { CreateEmployeeModal } from './_components/CreateEmployeeModal';
 import { EditEmployeeModal } from './_components/EditEmployeeModal';
+import { api } from '@/lib/api-client';
+import { errorMessage } from '@/lib/types';
 
 export default function EmployeesPage() {
   const router = useRouter();
@@ -62,22 +64,16 @@ export default function EmployeesPage() {
     setIsDeleting(true);
     setDeleteErrorMsg('');
     try {
-      const res = await fetch(`/api/employees?id=${deletingEmployee.id}`, {
-        method: 'DELETE',
+      await api.delete(`/api/employees?id=${deletingEmployee.id}`, {
+        errorMessage: 'Failed to delete employee',
       });
-      const data = await res.json();
-      if (!res.ok) {
-        setDeleteErrorMsg(data.error || 'Failed to delete employee');
-        toast.error(data.error || 'Failed to delete employee');
-        setIsDeleting(false);
-        return;
-      }
       toast.success('Employee account deleted');
       setIsDeleteModalOpen(false);
       refreshEmployees();
-    } catch {
-      toast.error('Network error deleting employee');
-      setDeleteErrorMsg('Network error deleting employee');
+    } catch (error) {
+      const message = errorMessage(error, 'Failed to delete employee');
+      toast.error(message);
+      setDeleteErrorMsg(message);
     } finally {
       setIsDeleting(false);
     }

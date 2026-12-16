@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { collection, fromDb, groupBy, type PizzaFlavorPriceDoc } from '@/lib/db';
 import { requireUser } from '@/lib/api-auth';
+import { logger } from '@/lib/logger';
 
 /**
  * Whole pizza configuration in one round trip.
@@ -50,7 +51,7 @@ export async function GET(request: Request) {
       toppings: toppingDocs.map((t) => fromDb('Topping', t)),
     });
   } catch (error) {
-    console.error('Pizza config error:', error);
+    logger.error('Pizza config error', error);
     return NextResponse.json({ error: 'Failed to fetch pizza configuration' }, { status: 500 });
   }
 }

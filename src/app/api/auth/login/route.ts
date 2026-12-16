@@ -1,9 +1,11 @@
 import { NextResponse } from 'next/server';
 import { collection, fromDb, newDoc } from '@/lib/db';
 import { verifyPassword, signJWT } from '@/lib/auth';
-import { rateLimit, clientIp } from '@/lib/rate-limit';
+import { clientIp } from '@/lib/rate-limit';
+import { sharedRateLimit } from '@/lib/shared-rate-limit';
 import { z } from 'zod';
 import { parseBody } from '@/lib/validation';
+import { logger } from '@/lib/logger';
 
 const REQUIRED = 'Email and password are required';
 const loginSchema = z.object({
@@ -18,7 +20,7 @@ const INVALID_CREDENTIALS = 'Invalid email or password.';
 
 export async function POST(request: Request) {
   // 10 attempts per IP per 15 minutes slows password guessing.
-  const limit = rateLimit(`login:${clientIp(request)}`, 10, 15 * 60 * 1000);
+  const limit = await sharedRateLimit(`login:${clientIp(request)}`, 10, 15 * 60 * 1000);
   if (!limit.ok) {
     return NextResponse.json(
       { error: 'Too many sign-in attempts. Please try again later.' },
@@ -85,7 +87,7 @@ export async function POST(request: Request) {
         }),
       );
     } catch (auditError) {
-      console.warn('Audit log creation failed/skipped:', auditError);
+      logger.warn('Audit log creation failed/skipped', auditError);
     }
 
     const response = NextResponse.json({
@@ -108,7 +110,7 @@ export async function POST(request: Request) {
 
     return response;
   } catch (error) {
-    console.error('Login error details:', error);
+    logger.error('Login error details', error);
     return NextResponse.json(
       { error: 'Internal server error during authentication' },
       { status: 500 },

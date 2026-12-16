@@ -12,8 +12,7 @@ import {
   withTransaction,
   type ProductDoc,
 } from '@/lib/db';
-import { getCurrentUser } from '@/lib/auth';
-import { requireUser } from '@/lib/api-auth';
+import { requireUser, MANAGEMENT_ROLES } from '@/lib/api-auth';
 import { createSafeAuditLog } from './_lib/audit';
 import { cascadeProductDelete } from './_lib/cascade';
 import { z } from 'zod';
@@ -27,6 +26,7 @@ import {
   parseBody,
   requiredText,
 } from '@/lib/validation';
+import { logger } from '@/lib/logger';
 
 const productFields = {
   name: requiredText('Name', 120),
@@ -109,7 +109,7 @@ async function syncPizzaFlavorAndPrices(
       );
     }
   } catch (err) {
-    console.error('Failed to sync pizza flavor and prices:', err);
+    logger.error('Failed to sync pizza flavor and prices', err);
   }
 }
 
@@ -154,10 +154,9 @@ export async function GET() {
 
 export async function POST(request: Request) {
   try {
-    const session = await getCurrentUser();
-    if (!session || (session.role !== 'ADMIN' && session.role !== 'MANAGER')) {
-      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
-    }
+    const auth = await requireUser(MANAGEMENT_ROLES);
+    if (!auth.ok) return auth.response;
+    const session = auth.user;
 
     const parsed = await parseBody(request, createProductSchema);
     if (!parsed.ok) return parsed.response;
@@ -217,17 +216,16 @@ export async function POST(request: Request) {
 
     return NextResponse.json({ success: true, product: newProduct });
   } catch (error) {
-    console.error('Product create error:', error);
+    logger.error('Product create error', error);
     return NextResponse.json({ error: 'Failed to create product' }, { status: 500 });
   }
 }
 
 export async function PUT(request: Request) {
   try {
-    const session = await getCurrentUser();
-    if (!session || (session.role !== 'ADMIN' && session.role !== 'MANAGER')) {
-      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
-    }
+    const auth = await requireUser(MANAGEMENT_ROLES);
+    if (!auth.ok) return auth.response;
+    const session = auth.user;
 
     const parsed = await parseBody(request, updateProductSchema);
     if (!parsed.ok) return parsed.response;
@@ -299,7 +297,7 @@ export async function PUT(request: Request) {
 
     return NextResponse.json({ success: true, product: updated });
   } catch (error) {
-    console.error('Product update error:', error);
+    logger.error('Product update error', error);
     return NextResponse.json(
       { error: errorMessage(error, 'Failed to update product') },
       { status: 500 },
@@ -309,10 +307,9 @@ export async function PUT(request: Request) {
 
 export async function DELETE(request: Request) {
   try {
-    const session = await getCurrentUser();
-    if (!session || session.role !== 'ADMIN') {
-      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
-    }
+    const auth = await requireUser(['ADMIN']);
+    if (!auth.ok) return auth.response;
+    const session = auth.user;
 
     const { searchParams } = new URL(request.url);
     const id = searchParams.get('id');

@@ -1,5 +1,6 @@
 import { Check, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { pizzaSizeFallbackPrice, pizzaToppingPrice } from '@/lib/order-pricing';
 import { cn } from '@/lib/utils';
 import { ProductImage } from './product-image';
 import type { MenuData, Product } from './types';
@@ -35,6 +36,7 @@ export function ProductDetailDialog({
 }: ProductDetailDialogProps) {
   const hasPizzaOptions = product.isPizza || menu.flavors.length > 0;
   const selectedFlavor = menu.flavors.find((flavor) => flavor.id === flavorId);
+  const selectedSizeCode = menu.sizes.find((size) => size.id === sizeId)?.code;
   const sizeOptions =
     menu.sizes.length > 0
       ? menu.sizes
@@ -108,7 +110,7 @@ export function ProductDetailDialog({
                         >
                           {formatMoney(
                             selectedFlavor?.flavorPrices.find((price) => price.sizeId === size.id)
-                              ?.price ?? product.basePrice,
+                              ?.price ?? pizzaSizeFallbackPrice(size.code),
                           )}
                         </span>
                       </button>
@@ -149,7 +151,7 @@ export function ProductDetailDialog({
                     kind="check"
                     selected={toppingIds.includes(topping.id)}
                     label={topping.name}
-                    price={topping.additionalPrice}
+                    price={pizzaToppingPrice(topping.name, selectedSizeCode)}
                     onClick={() => onToggleTopping(topping.id)}
                   />
                 ))}

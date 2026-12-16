@@ -10,11 +10,11 @@ import {
   withTransaction,
   type PizzaFlavorDoc,
 } from '@/lib/db';
-import { getCurrentUser } from '@/lib/auth';
-import { requireUser } from '@/lib/api-auth';
+import { requireUser, MANAGEMENT_ROLES } from '@/lib/api-auth';
 import { createSafeAuditLog } from '@/app/api/products/_lib/audit';
 import { z } from 'zod';
 import { flag, money, objectId, optionalText, parseBody, requiredText } from '@/lib/validation';
+import { logger } from '@/lib/logger';
 
 const flavorPricesSchema = z
   .array(z.object({ sizeId: objectId('size id'), price: money('Price') }))
@@ -73,10 +73,9 @@ export async function GET() {
 
 export async function POST(request: Request) {
   try {
-    const session = await getCurrentUser();
-    if (!session || (session.role !== 'ADMIN' && session.role !== 'MANAGER')) {
-      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
-    }
+    const auth = await requireUser(MANAGEMENT_ROLES);
+    if (!auth.ok) return auth.response;
+    const session = auth.user;
 
     const parsed = await parseBody(request, createFlavorSchema);
     if (!parsed.ok) return parsed.response;
@@ -108,7 +107,7 @@ export async function POST(request: Request) {
 
     return NextResponse.json({ success: true, flavor: fromDb('PizzaFlavor', newFlavor) });
   } catch (error) {
-    console.error('Flavor create error:', error);
+    logger.error('Flavor create error', error);
     return NextResponse.json(
       { error: errorMessage(error, 'Failed to create pizza flavor') },
       { status: 500 },
@@ -118,10 +117,9 @@ export async function POST(request: Request) {
 
 export async function PUT(request: Request) {
   try {
-    const session = await getCurrentUser();
-    if (!session || (session.role !== 'ADMIN' && session.role !== 'MANAGER')) {
-      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
-    }
+    const auth = await requireUser(MANAGEMENT_ROLES);
+    if (!auth.ok) return auth.response;
+    const session = auth.user;
 
     const parsed = await parseBody(request, updateFlavorSchema);
     if (!parsed.ok) return parsed.response;
@@ -179,10 +177,9 @@ export async function PUT(request: Request) {
 
 export async function DELETE(request: Request) {
   try {
-    const session = await getCurrentUser();
-    if (!session || session.role !== 'ADMIN') {
-      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
-    }
+    const auth = await requireUser(['ADMIN']);
+    if (!auth.ok) return auth.response;
+    const session = auth.user;
 
     const { searchParams } = new URL(request.url);
     const id = searchParams.get('id');

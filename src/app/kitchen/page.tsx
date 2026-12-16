@@ -7,20 +7,20 @@ import Sidebar from '@/components/Sidebar';
 import Navbar from '@/components/Navbar';
 import ThermalReceiptModal from '@/components/POS/ThermalReceiptModal';
 import { toast } from '@/components/ui/sonner';
-import { Clock, CheckCircle2, ChevronRight, RefreshCw, Flame, Layers } from 'lucide-react';
-import { formatShortTime } from '@/lib/utils';
+import { Clock, CheckCircle2, RefreshCw, Flame, Layers } from 'lucide-react';
+import { KitchenColumn } from './_components/KitchenColumn';
 
 import { useApp } from '@/context/AppContext';
 import type { OrderRecord, OrderStatus } from '@/lib/types';
+import { api } from '@/lib/api-client';
+import { errorMessage } from '@/lib/types';
 
-/** GET today's orders for the kitchen board; failures are logged and yield null. */
+/** GET today's orders for the kitchen board; failures yield null. */
 async function requestKitchenOrders(): Promise<{ orders?: OrderRecord[] } | null> {
   try {
-    const res = await fetch('/api/orders?range=today&limit=50');
-    return await res.json();
-  } catch (error) {
-    // silent background sync: log only, no toast
-    console.error('Kitchen order sync failed', error);
+    return await api.get<{ orders?: OrderRecord[] }>('/api/orders?range=today&limit=50');
+  } catch {
+    // Silent background sync: the next poll tries again.
     return null;
   }
 }
@@ -87,34 +87,26 @@ export default function KitchenPage() {
     }
 
     try {
-      const res = await fetch(`/api/orders/${orderId}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ status }),
-      });
-      const data = await res.json();
-
-      if (res.ok) {
-        if (data.order) {
-          setOrders((currentOrders) =>
-            currentOrders.map((order) => (order.id === orderId ? data.order : order)),
-          );
-          if (status === 'COMPLETED') setReceiptOrder(data.order);
-        }
-        toast.success(`Order status updated to ${status}`);
-      } else {
+      const data = await api.put<{ order?: OrderRecord }>(
+        `/api/orders/${orderId}`,
+        { status },
+        { errorMessage: 'Failed to update kitchen order status' },
+      );
+      const saved = data.order;
+      if (saved) {
         setOrders((currentOrders) =>
-          currentOrders.map((order) => (order.id === orderId ? previousOrder : order)),
+          currentOrders.map((order) => (order.id === orderId ? saved : order)),
         );
-        if (status === 'COMPLETED') setReceiptOrder(null);
-        toast.error('Failed to update kitchen order status');
+        if (status === 'COMPLETED') setReceiptOrder(saved);
       }
-    } catch {
+      toast.success(`Order status updated to ${status}`);
+    } catch (error) {
+      // Put the card back where it was.
       setOrders((currentOrders) =>
         currentOrders.map((order) => (order.id === orderId ? previousOrder : order)),
       );
       if (status === 'COMPLETED') setReceiptOrder(null);
-      toast.error('Network error updating order status');
+      toast.error(errorMessage(error, 'Failed to update kitchen order status'));
     } finally {
       setUpdatingOrderId(null);
     }
@@ -217,229 +209,22 @@ export default function KitchenPage() {
 
           {/* Kanban Production Columns */}
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 lg:gap-6 min-h-[500px] lg:h-[calc(100vh-200px)]">
-            {/* Column 1: Pending */}
-            <div
-              className={`bg-slate-900/70 border border-slate-800/80 rounded-2xl flex flex-col h-full overflow-hidden shadow-lg ${
-                mobileTab !== 'all' && mobileTab !== 'pending' ? 'hidden lg:flex' : 'flex'
-              }`}
-            >
-              <div className="p-3.5 sm:p-4 border-b border-slate-800 bg-slate-900 flex items-center justify-between shrink-0">
-                <h3 className="font-bold text-sm text-blue-400 flex items-center space-x-2">
-                  <Clock className="w-4 h-4" />
-                  <span>Pending New Orders</span>
-                </h3>
-                <span className="px-2 py-0.5 bg-blue-500/20 text-blue-400 rounded-full font-mono text-xs font-bold border border-blue-500/30">
-                  {pendingOrders.length}
-                </span>
-              </div>
-
-              <div className="flex-1 overflow-y-auto p-3 sm:p-4 space-y-3.5">
-                {pendingOrders.length === 0 ? (
-                  <div className="text-center py-10 text-xs text-slate-500">
-                    No pending orders in queue
-                  </div>
-                ) : (
-                  pendingOrders.map((order) => (
-                    <div
-                      key={order.id}
-                      className="bg-slate-950 border border-blue-500/30 rounded-2xl p-3.5 sm:p-4 space-y-3 shadow-md hover:border-blue-500/60 transition-all"
-                    >
-                      <div className="flex items-center justify-between pb-2 border-b border-slate-800">
-                        <div>
-                          <span className="text-sm sm:text-base font-extrabold font-mono text-amber-400">
-                            {order.invoiceNo}
-                          </span>
-                          <div className="text-xs text-slate-400 font-medium">
-                            {order.orderType} {order.tableNo && `• Table ${order.tableNo}`}
-                          </div>
-                        </div>
-                        <span className="text-xs font-mono font-bold text-slate-400 bg-slate-900 px-2 py-1 rounded-lg border border-slate-800">
-                          {formatShortTime(order.createdAt)}
-                        </span>
-                      </div>
-
-                      <div className="space-y-2">
-                        {order.items?.map((item) => (
-                          <div
-                            key={item.id}
-                            className="text-xs bg-slate-900/50 p-2 rounded-xl border border-slate-800/60"
-                          >
-                            <div className="font-bold text-slate-100 flex justify-between">
-                              <span>
-                                {item.quantity}× {item.productName}
-                              </span>
-                            </div>
-                            {item.toppings && item.toppings.length > 0 && (
-                              <div className="text-[11px] text-amber-400/90 pl-2 mt-0.5">
-                                + {item.toppings.map((t) => t.toppingName).join(', ')}
-                              </div>
-                            )}
-                            {item.specialInstructions && (
-                              <div className="text-[11px] text-red-400 italic pl-2 font-semibold mt-0.5">
-                                &quot;{item.specialInstructions}&quot;
-                              </div>
-                            )}
-                          </div>
-                        ))}
-                      </div>
-
-                      <button
-                        onClick={() => handleUpdateStatus(order.id, 'PREPARING')}
-                        disabled={updatingOrderId === order.id}
-                        className="w-full py-2.5 bg-blue-600 hover:bg-blue-500 text-white font-extrabold text-xs rounded-xl shadow-md flex items-center justify-center space-x-1.5 transition-all"
-                      >
-                        <span>Start Preparing</span>
-                        <ChevronRight className="w-4 h-4" />
-                      </button>
-                    </div>
-                  ))
-                )}
-              </div>
-            </div>
-
-            {/* Column 2: Preparing */}
-            <div
-              className={`bg-slate-900/70 border border-slate-800/80 rounded-2xl flex flex-col h-full overflow-hidden shadow-lg ${
-                mobileTab !== 'all' && mobileTab !== 'preparing' ? 'hidden lg:flex' : 'flex'
-              }`}
-            >
-              <div className="p-3.5 sm:p-4 border-b border-slate-800 bg-slate-900 flex items-center justify-between shrink-0">
-                <h3 className="font-bold text-sm text-amber-400 flex items-center space-x-2">
-                  <Flame className="w-4 h-4" />
-                  <span>Cooking / In Oven</span>
-                </h3>
-                <span className="px-2 py-0.5 bg-amber-500/20 text-amber-400 rounded-full font-mono text-xs font-bold border border-amber-500/30">
-                  {preparingOrders.length}
-                </span>
-              </div>
-
-              <div className="flex-1 overflow-y-auto p-3 sm:p-4 space-y-3.5">
-                {preparingOrders.length === 0 ? (
-                  <div className="text-center py-10 text-xs text-slate-500">
-                    No orders being prepared
-                  </div>
-                ) : (
-                  preparingOrders.map((order) => (
-                    <div
-                      key={order.id}
-                      className="bg-slate-950 border border-amber-500/40 rounded-2xl p-3.5 sm:p-4 space-y-3 shadow-md hover:border-amber-500/70 transition-all"
-                    >
-                      <div className="flex items-center justify-between pb-2 border-b border-slate-800">
-                        <div>
-                          <span className="text-sm sm:text-base font-extrabold font-mono text-amber-400">
-                            {order.invoiceNo}
-                          </span>
-                          <div className="text-xs text-slate-400 font-medium">
-                            {order.orderType} {order.tableNo && `• Table ${order.tableNo}`}
-                          </div>
-                        </div>
-                        <span className="text-xs font-mono font-bold text-slate-400 bg-slate-900 px-2 py-1 rounded-lg border border-slate-800">
-                          {formatShortTime(order.createdAt)}
-                        </span>
-                      </div>
-
-                      <div className="space-y-2">
-                        {order.items?.map((item) => (
-                          <div
-                            key={item.id}
-                            className="text-xs bg-slate-900/50 p-2 rounded-xl border border-slate-800/60"
-                          >
-                            <div className="font-bold text-slate-100 flex justify-between">
-                              <span>
-                                {item.quantity}× {item.productName}
-                              </span>
-                            </div>
-                            {item.toppings && item.toppings.length > 0 && (
-                              <div className="text-[11px] text-amber-400/90 pl-2 mt-0.5">
-                                + {item.toppings.map((t) => t.toppingName).join(', ')}
-                              </div>
-                            )}
-                            {item.specialInstructions && (
-                              <div className="text-[11px] text-red-400 italic pl-2 font-semibold mt-0.5">
-                                &quot;{item.specialInstructions}&quot;
-                              </div>
-                            )}
-                          </div>
-                        ))}
-                      </div>
-
-                      <button
-                        onClick={() => handleUpdateStatus(order.id, 'READY')}
-                        disabled={updatingOrderId === order.id}
-                        className="w-full py-2.5 bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-xs rounded-xl shadow-md flex items-center justify-center space-x-1.5 transition-all"
-                      >
-                        <span>Mark Ready for Pickup</span>
-                        <ChevronRight className="w-4 h-4" />
-                      </button>
-                    </div>
-                  ))
-                )}
-              </div>
-            </div>
-
-            {/* Column 3: Ready */}
-            <div
-              className={`bg-slate-900/70 border border-slate-800/80 rounded-2xl flex flex-col h-full overflow-hidden shadow-lg ${
-                mobileTab !== 'all' && mobileTab !== 'ready' ? 'hidden lg:flex' : 'flex'
-              }`}
-            >
-              <div className="p-3.5 sm:p-4 border-b border-slate-800 bg-slate-900 flex items-center justify-between shrink-0">
-                <h3 className="font-bold text-sm text-emerald-400 flex items-center space-x-2">
-                  <CheckCircle2 className="w-4 h-4" />
-                  <span>Ready for Dispatch</span>
-                </h3>
-                <span className="px-2 py-0.5 bg-emerald-500/20 text-emerald-400 rounded-full font-mono text-xs font-bold border border-emerald-500/30">
-                  {readyOrders.length}
-                </span>
-              </div>
-
-              <div className="flex-1 overflow-y-auto p-3 sm:p-4 space-y-3.5">
-                {readyOrders.length === 0 ? (
-                  <div className="text-center py-10 text-xs text-slate-500">No ready orders</div>
-                ) : (
-                  readyOrders.map((order) => (
-                    <div
-                      key={order.id}
-                      className="bg-slate-950 border border-emerald-500/40 rounded-2xl p-3.5 sm:p-4 space-y-3 shadow-md hover:border-emerald-500/70 transition-all"
-                    >
-                      <div className="flex items-center justify-between pb-2 border-b border-slate-800">
-                        <div>
-                          <span className="text-sm sm:text-base font-extrabold font-mono text-emerald-400">
-                            {order.invoiceNo}
-                          </span>
-                          <div className="text-xs text-slate-400 font-medium">
-                            {order.orderType}
-                          </div>
-                        </div>
-                        <span className="text-xs font-mono font-bold text-slate-400 bg-slate-900 px-2 py-1 rounded-lg border border-slate-800">
-                          {formatShortTime(order.createdAt)}
-                        </span>
-                      </div>
-
-                      <div className="space-y-1.5 text-xs text-slate-300">
-                        {order.items?.map((item) => (
-                          <div
-                            key={item.id}
-                            className="font-semibold bg-slate-900/50 p-2 rounded-xl border border-slate-800/60"
-                          >
-                            {item.quantity}× {item.productName}
-                          </div>
-                        ))}
-                      </div>
-
-                      <button
-                        onClick={() => handleUpdateStatus(order.id, 'COMPLETED')}
-                        disabled={updatingOrderId === order.id}
-                        className="w-full py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-xs rounded-xl shadow-md flex items-center justify-center space-x-1.5 transition-all"
-                      >
-                        <span>Complete & Dispatch</span>
-                        <CheckCircle2 className="w-4 h-4" />
-                      </button>
-                    </div>
-                  ))
-                )}
-              </div>
-            </div>
+            {(
+              [
+                ['pending', pendingOrders],
+                ['preparing', preparingOrders],
+                ['ready', readyOrders],
+              ] as const
+            ).map(([stage, stageOrders]) => (
+              <KitchenColumn
+                key={stage}
+                stage={stage}
+                orders={stageOrders}
+                visibleOnMobile={mobileTab === 'all' || mobileTab === stage}
+                updatingOrderId={updatingOrderId}
+                onAdvance={handleUpdateStatus}
+              />
+            ))}
           </div>
         </main>
       </div>

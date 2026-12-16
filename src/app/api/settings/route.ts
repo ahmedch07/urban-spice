@@ -4,6 +4,7 @@ import { collection, newDoc, touched } from '@/lib/db';
 import { requireUser, MANAGEMENT_ROLES } from '@/lib/api-auth';
 import { z } from 'zod';
 import { badRequest, parseBody } from '@/lib/validation';
+import { logger } from '@/lib/logger';
 
 const settingValue = z.union([z.string().max(5000), z.number().finite(), z.boolean(), z.null()]);
 const settingsMap = z.record(
@@ -80,12 +81,12 @@ export async function POST(request: Request) {
         );
       }
     } catch (auditErr) {
-      console.warn('Audit log write skipped:', auditErr);
+      logger.warn('Audit log write skipped', auditErr);
     }
 
     return NextResponse.json({ success: true, message: 'Settings saved successfully' });
   } catch (error) {
-    console.error('Settings POST error:', error);
+    logger.error('Settings POST error', error);
     return NextResponse.json(
       { error: errorMessage(error, 'Failed to save settings') },
       { status: 500 },

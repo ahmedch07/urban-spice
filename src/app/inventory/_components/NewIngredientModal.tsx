@@ -7,6 +7,8 @@ import * as z from 'zod';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { X, AlertCircle } from 'lucide-react';
+import { api } from '@/lib/api-client';
+import { errorMessage } from '@/lib/types';
 
 const newIngredientSchema = z.object({
   name: z.string().min(1, 'Ingredient name is required'),
@@ -49,10 +51,9 @@ export function NewIngredientModal({
   const onCreate = async (values: NewIngredientFormValues) => {
     setErrorMsg('');
     try {
-      const res = await fetch('/api/inventory', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+      await api.post(
+        '/api/inventory',
+        {
           actionType: 'CREATE_ITEM',
           name: values.name,
           SKU: values.SKU,
@@ -61,18 +62,12 @@ export function NewIngredientModal({
           minStock: values.minStock,
           costPerUnit: values.costPerUnit,
           supplier: values.supplier,
-        }),
-      });
-
-      if (!res.ok) {
-        const data = await res.json();
-        setErrorMsg(data.error || 'Failed to create ingredient');
-        return;
-      }
+        },
+        { errorMessage: 'Failed to create ingredient' },
+      );
       onSuccess();
-    } catch (err) {
-      console.error('Failed to create ingredient', err);
-      setErrorMsg('Network error');
+    } catch (error) {
+      setErrorMsg(errorMessage(error, 'Failed to create ingredient'));
     }
   };
 

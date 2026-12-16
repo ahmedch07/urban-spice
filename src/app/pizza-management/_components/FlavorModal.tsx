@@ -10,6 +10,7 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { X, AlertCircle } from 'lucide-react';
 import { errorMessage, type PizzaFlavorItem, type PizzaSizeItem } from '@/lib/types';
+import { api } from '@/lib/api-client';
 
 const flavorSchema = z.object({
   name: z.string().min(1, 'Flavor name is required'),
@@ -63,40 +64,19 @@ export function FlavorModal({ flavor, sizes, onClose, onSuccess }: FlavorModalPr
         sizeId,
         price: Number(price) || 0,
       }));
-      let res;
-      if (flavor) {
-        res = await fetch('/api/pizza-management/flavors', {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            id: flavor.id,
-            name: values.name,
-            description: values.description,
-            image: values.image,
-            prices: pricesArray,
-          }),
-        });
-      } else {
-        res = await fetch('/api/pizza-management/flavors', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            name: values.name,
-            description: values.description,
-            image: values.image,
-            prices: pricesArray,
-          }),
-        });
-      }
-
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        setFlavorError(data.error || `Could not save pizza flavor (error ${res.status})`);
-        return;
-      }
+      const payload = {
+        name: values.name,
+        description: values.description,
+        image: values.image,
+        prices: pricesArray,
+      };
+      const options = { errorMessage: 'Could not save pizza flavor' };
+      if (flavor)
+        await api.put('/api/pizza-management/flavors', { id: flavor.id, ...payload }, options);
+      else await api.post('/api/pizza-management/flavors', payload, options);
       await onSuccess();
     } catch (error) {
-      setFlavorError(errorMessage(error, 'Network error saving flavor'));
+      setFlavorError(errorMessage(error, 'Could not save pizza flavor'));
     }
   };
 
