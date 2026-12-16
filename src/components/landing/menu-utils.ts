@@ -33,7 +33,7 @@ export const emptyPizzaConfiguration: PizzaConfiguration = {
 
 export const formatMoney = (value: number) => `Rs. ${Math.round(value).toLocaleString()}`;
 
-export const drinkSequence = ['Coke', 'Sprite', 'Mint', 'Diet', 'Fanta', 'Water'] as const;
+const drinkSequence = ['Coke', 'Sprite', 'Mint', 'Diet', 'Fanta', 'Water'] as const;
 
 export function getDrinkLabel(key: string) {
   return key;
@@ -94,7 +94,7 @@ export function sortPizzaFlavors<T extends { name: string; id: string }>(items: 
   });
 }
 
-export function getPizzaGroupKey(categoryName?: string | null): PizzaGroupKey {
+function getPizzaGroupKey(categoryName?: string | null): PizzaGroupKey {
   const normalized = (categoryName || '').toLowerCase();
 
   if (normalized.includes('special')) return 'special';

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { count, flag, optionalMoney } from '@/lib/validation';
+import { whenMissing } from '@/lib/schemas/fields';
 import { ORDER_STATUSES } from '@/lib/schemas/forms';
 
 /*
@@ -11,14 +12,14 @@ import { ORDER_STATUSES } from '@/lib/schemas/forms';
 const looseId = z.string().max(64).nullish();
 const label = (max: number) => z.string().trim().max(max).nullish();
 
-export const orderItemToppingSchema = z.object({
+const orderItemToppingSchema = z.object({
   toppingId: looseId,
   name: label(100),
   toppingName: label(100),
   price: optionalMoney('Topping price'),
 });
 
-export const orderItemSchema = z.object({
+const orderItemSchema = z.object({
   productId: looseId,
   flavorId: looseId,
   sizeId: looseId,
@@ -38,14 +39,12 @@ export const orderItemSchema = z.object({
   totalPrice: optionalMoney('Item total'),
   toppings: z.array(orderItemToppingSchema).max(30, 'Too many toppings on one item').optional(),
 });
-export type OrderItemInput = z.output<typeof orderItemSchema>;
-export type OrderItemToppingInput = z.output<typeof orderItemToppingSchema>;
 
 const orderType = z.enum(['DINE_IN', 'TAKEAWAY', 'DELIVERY']);
 const paymentMethod = z.enum(['CASH', 'CARD', 'BANK', 'ONLINE']);
 const paymentStatus = z.enum(['UNPAID', 'PAID', 'PARTIAL']);
 const orderItems = z
-  .array(orderItemSchema, { required_error: 'Cart cannot be empty' })
+  .array(orderItemSchema, whenMissing('Cart cannot be empty'))
   .min(1, 'Cart cannot be empty')
   .max(100, 'Too many items in one order');
 

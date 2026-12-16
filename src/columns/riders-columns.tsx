@@ -5,7 +5,7 @@ import { formatDate } from '@/lib/utils';
 import type { RiderItem } from '@/lib/types';
 
 /** Rider rows from the API also include the registration timestamp. */
-export type RiderRow = RiderItem & { createdAt?: string | null };
+type RiderRow = RiderItem & { createdAt?: string | null };
 
 interface RiderColumnsProps<T extends RiderRow> {
   onEdit: (rider: T) => void;

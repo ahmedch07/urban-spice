@@ -81,7 +81,7 @@ function matchesValue(actual: unknown, condition: unknown): boolean {
   });
 }
 
-export function matches(doc: Doc, filter: Filter = {}): boolean {
+function matches(doc: Doc, filter: Filter = {}): boolean {
   return Object.entries(filter).every(([key, condition]) => {
     if (key === '$or') return (condition as Filter[]).some((f) => matches(doc, f));
     if (key === '$and') return (condition as Filter[]).every((f) => matches(doc, f));
@@ -143,7 +143,7 @@ class FakeCursor {
   }
 }
 
-export class FakeCollection {
+class FakeCollection {
   docs: Doc[] = [];
 
   find(filter: Filter = {}, options: FindOptions = {}) {

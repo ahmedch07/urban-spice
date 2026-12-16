@@ -4,7 +4,7 @@ import type { MenuData } from '@/components/landing/types';
 import { categorySequence, getCategoryBucket } from '@/components/landing/menu-utils';
 import { getSiteUrl, SITE_NAME } from '@/lib/site';
 
-export type StoreProfile = {
+type StoreProfile = {
   name: string;
   phone?: string;
   email?: string;
@@ -82,7 +82,7 @@ export function to24Hour(time?: string): string | undefined {
 const absolute = (path: string) => new URL(path, getSiteUrl()).toString();
 
 /** Categories that have products, in menu order. */
-export function menuSectionsOf(menu?: MenuData) {
+function menuSectionsOf(menu?: MenuData) {
   const products = menu?.products ?? [];
   return categorySequence
     .map((category) => ({

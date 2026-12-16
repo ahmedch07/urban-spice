@@ -4,7 +4,7 @@ import { formatMoney, getDrinkSizeLabel } from './menu-utils';
 import { SectionHeader } from './menu-sections';
 import type { Product } from './types';
 
-export type DrinkGroup = { key: string; label: string; products: Product[] };
+type DrinkGroup = { key: string; label: string; products: Product[] };
 
 type DrinksSectionProps = {
   drinksByGroup: DrinkGroup[];

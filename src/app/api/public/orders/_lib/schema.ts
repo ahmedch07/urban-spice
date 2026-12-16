@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { isValidObjectId } from '@/lib/utils';
+import { whenMissing } from '@/lib/schemas/fields';
 
 /* Request body of POST /api/public/orders (the customer website checkout). */
 
@@ -11,7 +12,7 @@ const optionalId = z.preprocess(
 
 const publicOrderItemSchema = z.object({
   productId: z
-    .string({ required_error: 'One or more menu items are no longer available.' })
+    .string(whenMissing('One or more menu items are no longer available.'))
     .refine(isValidObjectId, 'One or more menu items are no longer available.'),
   flavorId: optionalId,
   sizeId: optionalId,
@@ -33,26 +34,24 @@ export const publicOrderSchema = z.object({
   customer: z.object(
     {
       name: z
-        .string({ required_error: 'Please enter a valid name and contact number.' })
+        .string(whenMissing('Please enter a valid name and contact number.'))
         .trim()
         .min(2, 'Please enter a valid name and contact number.')
         .max(80, 'Name is too long.'),
       phone: z
-        .string({ required_error: 'Please enter a valid name and contact number.' })
+        .string(whenMissing('Please enter a valid name and contact number.'))
         .trim()
         .min(5, 'Please enter a valid name and contact number.')
         .max(20, 'Contact number is too long.')
         .regex(/^[0-9+\-\s()]+$/, 'Please enter a valid contact number.'),
       address: z.string().trim().max(300, 'Address is too long.').optional().default(''),
     },
-    { required_error: 'Please enter a valid name and contact number.' },
+    whenMissing('Please enter a valid name and contact number.'),
   ),
   orderType: z.enum(['DELIVERY', 'TAKEAWAY']).default('TAKEAWAY'),
   paymentMethod: z.enum(['CASH', 'CARD', 'ONLINE']).default('CASH'),
   items: z
-    .array(publicOrderItemSchema, {
-      required_error: 'Your cart is empty or contains too many items.',
-    })
+    .array(publicOrderItemSchema, whenMissing('Your cart is empty or contains too many items.'))
     .min(1, 'Your cart is empty or contains too many items.')
     .max(30, 'Your cart is empty or contains too many items.'),
   notes: z.string().max(300).optional(),

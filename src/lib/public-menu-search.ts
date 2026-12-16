@@ -3,7 +3,7 @@ import type { Product } from '@/components/landing/types';
 import { PUBLIC_PRODUCT_PROJECTION, toPublicProduct } from '@/lib/public-menu';
 
 export const SEARCH_MAX_QUERY_LENGTH = 60;
-export const SEARCH_MAX_RESULTS = 40;
+const SEARCH_MAX_RESULTS = 40;
 
 /** Trims, collapses spaces and caps the length of what the customer typed. */
 export function normalizeSearchQuery(raw: unknown): string {
@@ -45,7 +45,7 @@ export function rankProducts(products: Product[], query: string): Product[] {
     .map(({ product }) => product);
 }
 
-export type MenuSearchResult = { query: string; total: number; results: Product[] };
+type MenuSearchResult = { query: string; total: number; results: Product[] };
 
 /**
  * Searches active products of active categories by name, description and

@@ -3,7 +3,7 @@ import { displayProductName, formatCurrency } from '@/lib/utils';
 import type { ProductItem } from '@/lib/types';
 
 /** Items that open a picker (size, add-on) instead of going straight onto the bill. */
-export function needsConfiguration(product: ProductItem) {
+function needsConfiguration(product: ProductItem) {
   return (
     product.isPizza ||
     product.name === 'Loaded Fries' ||

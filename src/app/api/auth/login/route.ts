@@ -5,13 +5,15 @@ import { clientIp } from '@/lib/rate-limit';
 import { sharedRateLimit } from '@/lib/shared-rate-limit';
 import { z } from 'zod';
 import { parseBody } from '@/lib/validation';
+import { whenMissing } from '@/lib/schemas/fields';
 import { logger } from '@/lib/logger';
 
 const REQUIRED = 'Email and password are required';
 const loginSchema = z.object({
-  email: z.string({ required_error: REQUIRED }).trim().min(1, REQUIRED).max(254),
-  password: z.string({ required_error: REQUIRED }).min(1, REQUIRED).max(200),
-  expectedRole: z.string().optional(),
+  email: z.string(whenMissing(REQUIRED)).trim().min(1, REQUIRED).max(254),
+  password: z.string(whenMissing(REQUIRED)).min(1, REQUIRED).max(200),
+  // Absent (null) on plain /login, where staff land when their session ends.
+  expectedRole: z.string().nullish(),
 });
 
 export const dynamic = 'force-dynamic';

@@ -24,11 +24,11 @@ const productSchema = z.object({
   SKU: z.string().min(1, 'SKU is required'),
   categoryId: z.string().min(1, 'Please select a category'),
   basePrice: z.coerce
-    .number({ invalid_type_error: 'Base price is required' })
+    .number<number>({ error: 'Base price is required' })
     .positive('Base price must be greater than 0'),
-  costPrice: z.coerce.number().min(0, 'Cost price must be non-negative').optional(),
-  stock: z.coerce.number().min(0, 'Stock must be non-negative').optional(),
-  minStock: z.coerce.number().min(0, 'Min stock must be non-negative').optional(),
+  costPrice: z.coerce.number<number>().min(0, 'Cost price must be non-negative').optional(),
+  stock: z.coerce.number<number>().min(0, 'Stock must be non-negative').optional(),
+  minStock: z.coerce.number<number>().min(0, 'Min stock must be non-negative').optional(),
   description: z.string().optional(),
   image: z.string().optional(),
   isPizza: z.boolean().optional(),

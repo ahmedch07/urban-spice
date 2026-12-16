@@ -20,7 +20,7 @@ import { errorMessage } from '@/lib/types';
 
 const stockAdjustmentSchema = z.object({
   type: z.enum(['ADD', 'REMOVE', 'WASTE', 'ADJUSTMENT']),
-  quantity: z.coerce.number().positive('Quantity must be greater than 0'),
+  quantity: z.coerce.number<number>().positive('Quantity must be greater than 0'),
   notes: z.string().optional(),
 });
 

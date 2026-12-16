@@ -5,7 +5,7 @@ import { formatCurrency, formatDate } from '@/lib/utils';
 import type { CustomerItem } from '@/lib/types';
 
 /** Customer list rows (GET /api/pos/customers) also carry the last order date. */
-export type CustomerRow = CustomerItem & { lastOrder?: string | null };
+type CustomerRow = CustomerItem & { lastOrder?: string | null };
 
 interface CustomerColumnsProps<T extends CustomerRow> {
   onOpenProfile: (customer: T) => void;

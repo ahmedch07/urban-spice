@@ -17,12 +17,12 @@ import type { StaffRole } from '@/lib/types';
 /* Staff navigation: which pages each role sees in the sidebar. */
 
 export type NavItem = { name: string; href: string; icon: LucideIcon; roles: StaffRole[] };
-export type NavGroup = { label: string; items: NavItem[] };
+type NavGroup = { label: string; items: NavItem[] };
 
 const ALL: StaffRole[] = ['ADMIN', 'MANAGER', 'CASHIER'];
 const MANAGEMENT: StaffRole[] = ['ADMIN', 'MANAGER'];
 
-export const NAV_GROUPS: NavGroup[] = [
+const NAV_GROUPS: NavGroup[] = [
   {
     label: 'Operations',
     items: [
