@@ -13,11 +13,13 @@ import { toast } from '@/components/ui/sonner';
 import { getSalesOrderColumns, topProductColumns } from '@/columns';
 import type { SalesOrderRow, TopProductRow } from '@/columns/reports-columns';
 import { errorMessage, type OrderRecord } from '@/lib/types';
-import { Download, CircleStop } from 'lucide-react';
+import { Download, CalendarDays } from 'lucide-react';
+import { STORE_STATUS_EVENT } from '@/components/StoreStatusToggle';
 import { formatCurrency } from '@/lib/utils';
 
 import { useRouter } from 'next/navigation';
 import { useApp } from '@/context/AppContext';
+import { api } from '@/lib/api-client';
 
 type ReportPeriod = 'today' | 'week' | 'month' | 'year';
 
@@ -31,15 +33,32 @@ interface ReportData {
   };
   topProducts?: TopProductRow[];
   salesOrders?: SalesOrderRow[];
-  activeSalesDay?: { id: string; dateKey: string; openedAt: string } | null;
+  storeOpen?: boolean;
+  /** The sales day the “today” figures are for: the open one, or the one closed last. */
+  salesDay?: {
+    id: string;
+    dateKey: string;
+    status: string;
+    openedAt: string;
+    closedAt: string | null;
+  } | null;
   [key: string]: unknown;
 }
 
 const REPORT_PERIODS: ReportPeriod[] = ['today', 'week', 'month', 'year'];
 
-async function requestReports(period: ReportPeriod): Promise<ReportData> {
-  const res = await fetch(`/api/reports?period=${period}`);
-  return res.json();
+function formatSalesDay(dateKey: string) {
+  const [year, month, day] = dateKey.split('-').map(Number);
+  return new Date(year, month - 1, day).toLocaleDateString('en-PK', {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  });
+}
+
+function requestReports(period: ReportPeriod): Promise<ReportData> {
+  return api.get<ReportData>(`/api/reports?period=${period}`);
 }
 
 export default function ReportsPage() {
@@ -68,10 +87,6 @@ export default function ReportsPage() {
   });
   const [isLoading, setIsLoading] = useState(true);
 
-  // Close Sales Day Modal
-  const [isCloseDayModalOpen, setIsCloseDayModalOpen] = useState(false);
-  const [closeDayError, setCloseDayError] = useState('');
-  const [isClosingDay, setIsClosingDay] = useState(false);
   const [editingOrder, setEditingOrder] = useState<SalesOrderRow | null>(null);
   const [deletingOrder, setDeletingOrder] = useState<SalesOrderRow | null>(null);
   const [orderActionError, setOrderActionError] = useState('');
@@ -103,27 +118,16 @@ export default function ReportsPage() {
     void loadPeriod();
   }, [period]);
 
+  // Opening or closing the store (top bar) changes which sales day the figures cover.
+  useEffect(() => {
+    const reload = () => void fetchReports(period);
+    window.addEventListener(STORE_STATUS_EVENT, reload);
+    return () => window.removeEventListener(STORE_STATUS_EVENT, reload);
+  }, [fetchReports, period]);
+
   const changePeriod = (nextPeriod: ReportPeriod) => {
     if (nextPeriod !== period) setIsLoading(true);
     setPeriod(nextPeriod);
-  };
-
-  const handleConfirmCloseDay = async () => {
-    setIsClosingDay(true);
-    setCloseDayError('');
-    try {
-      const res = await fetch('/api/reports', { method: 'POST' });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Failed to close sales day');
-      toast.success('Sales day closed. The next order will start a new day.');
-      setIsCloseDayModalOpen(false);
-      changePeriod('today');
-      await fetchReports('today');
-    } catch (error) {
-      setCloseDayError(errorMessage(error, 'Failed to close sales day'));
-    } finally {
-      setIsClosingDay(false);
-    }
   };
 
   const handleExportCSV = () => {
@@ -147,13 +151,9 @@ export default function ReportsPage() {
     setIsSavingOrder(true);
     setOrderActionError('');
     try {
-      const res = await fetch(`/api/orders/${editingOrder.id}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(updates),
+      await api.put(`/api/orders/${editingOrder.id}`, updates, {
+        errorMessage: 'Failed to update order',
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Failed to update order');
       toast.success('Order updated successfully');
       setEditingOrder(null);
       await fetchReports(period);
@@ -170,9 +170,9 @@ export default function ReportsPage() {
     setIsSavingOrder(true);
     setOrderActionError('');
     try {
-      const res = await fetch(`/api/orders/${deletingOrder.id}`, { method: 'DELETE' });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Failed to delete order');
+      await api.delete(`/api/orders/${deletingOrder.id}`, {
+        errorMessage: 'Failed to delete order',
+      });
       toast.success('Order deleted successfully');
       setDeletingOrder(null);
       await fetchReports(period);
@@ -228,18 +228,26 @@ export default function ReportsPage() {
               ))}
             </div>
 
-            <Button
-              variant="default"
-              onClick={() => {
-                setCloseDayError('');
-                setIsCloseDayModalOpen(true);
-              }}
-              disabled={isClosingDay || !reportData?.activeSalesDay}
-              className="space-x-1.5 w-full sm:w-auto justify-center bg-red-600 hover:bg-red-500"
-            >
-              <CircleStop className="w-3.5 h-3.5" />
-              <span>Close Day</span>
-            </Button>
+            {period === 'today' && (
+              <div className="flex items-center justify-center gap-2 text-xs font-semibold text-slate-300">
+                <CalendarDays className="w-3.5 h-3.5 text-amber-400" />
+                {reportData.salesDay ? (
+                  <span>
+                    Sales day{' '}
+                    <span className="text-amber-300">
+                      {formatSalesDay(reportData.salesDay.dateKey)}
+                    </span>{' '}
+                    {reportData.salesDay.status === 'OPEN' ? (
+                      <span className="text-emerald-400">· Store open</span>
+                    ) : (
+                      <span className="text-red-400">· Closed</span>
+                    )}
+                  </span>
+                ) : (
+                  <span>No sales day yet: open the store to start one.</span>
+                )}
+              </div>
+            )}
           </div>
 
           {/* Metric Cards */}
@@ -318,19 +326,6 @@ export default function ReportsPage() {
           )}
         </main>
       </div>
-
-      {/* Close Sales Day Confirmation Modal */}
-      <DeleteConfirmModal
-        isOpen={isCloseDayModalOpen}
-        onClose={() => setIsCloseDayModalOpen(false)}
-        onConfirm={handleConfirmCloseDay}
-        isLoading={isClosingDay}
-        errorMsg={closeDayError}
-        title="Close Sales Day?"
-        description="This will close the current sales day. All orders placed after this will be counted in a new sales day, even if the clock has not reached midnight."
-        confirmText="Close Day"
-        variant="warning"
-      />
 
       <OrderEditModal
         // /api/reports serialises only a subset of OrderRecord; the modal reads just those fields (+ optional riderId).

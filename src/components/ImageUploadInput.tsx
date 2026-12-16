@@ -5,6 +5,7 @@ import { Upload, RefreshCw, CheckCircle2, AlertCircle, Loader2, Trash2 } from 'l
 import { toast } from '@/components/ui/sonner';
 import { errorMessage } from '@/lib/types';
 import { Button } from '@/components/ui/button';
+import { api } from '@/lib/api-client';
 
 interface ImageUploadInputProps {
   value: string;
@@ -64,16 +65,10 @@ export default function ImageUploadInput({
       const formData = new FormData();
       formData.append('file', file);
 
-      const res = await fetch('/api/upload', {
-        method: 'POST',
-        body: formData,
+      const data = await api.post<{ url?: string }>('/api/upload', formData, {
+        errorMessage: 'Failed to upload image',
       });
-
-      const data = await res.json();
-
-      if (!res.ok || !data.url) {
-        throw new Error(data.error || 'Failed to upload image');
-      }
+      if (!data.url) throw new Error('Failed to upload image');
 
       onChange(data.url);
       setSuccessMsg('Image uploaded successfully.');

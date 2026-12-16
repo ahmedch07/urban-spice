@@ -2,10 +2,10 @@ import { NextResponse } from 'next/server';
 import { errorMessage } from '@/lib/types';
 import { collection, fromDb, newDoc } from '@/lib/db';
 import { assertFieldTypes, loadOrders } from '@/lib/db/orders';
-import { getCurrentUser } from '@/lib/auth';
-import { requireUser } from '@/lib/api-auth';
+import { requireUser, MANAGEMENT_ROLES } from '@/lib/api-auth';
 import { parseBody } from '@/lib/validation';
 import { tableFormSchema } from '@/lib/schemas/forms';
+import { logger } from '@/lib/logger';
 
 /** Same rules as the settings form; capacity may be left out (defaults to 4). */
 const createTableSchema = tableFormSchema.partial({ capacity: true });
@@ -76,20 +76,18 @@ export async function GET() {
 
     return NextResponse.json({ tables: formattedTables });
   } catch (error) {
-    console.error('Fetch tables error:', error);
+    logger.error('Fetch tables error', error);
     return NextResponse.json({ error: 'Failed to fetch restaurant tables' }, { status: 500 });
   }
 }
 
 export async function POST(request: Request) {
   try {
-    const session = await getCurrentUser();
-    if (!session || (session.role !== 'ADMIN' && session.role !== 'MANAGER')) {
-      return NextResponse.json(
-        { error: 'Only Admin or Manager can configure restaurant tables' },
-        { status: 403 },
-      );
-    }
+    const auth = await requireUser(
+      MANAGEMENT_ROLES,
+      'Only Admin or Manager can configure restaurant tables',
+    );
+    if (!auth.ok) return auth.response;
 
     const parsed = await parseBody(request, createTableSchema);
     if (!parsed.ok) return parsed.response;
@@ -115,7 +113,7 @@ export async function POST(request: Request) {
 
     return NextResponse.json({ success: true, table });
   } catch (error) {
-    console.error('Create table error:', error);
+    logger.error('Create table error', error);
     return NextResponse.json(
       { error: errorMessage(error, 'Failed to create table') },
       { status: 500 },

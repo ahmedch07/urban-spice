@@ -11,11 +11,11 @@ import {
   withTransaction,
   type RiderDoc,
 } from '@/lib/db';
-import { getCurrentUser } from '@/lib/auth';
 import { isValidObjectId } from '@/lib/utils';
-import { requireUser } from '@/lib/api-auth';
+import { requireUser, MANAGEMENT_ROLES } from '@/lib/api-auth';
 import { flag, objectId, parseBody } from '@/lib/validation';
 import { riderFormSchema } from '@/lib/schemas/forms';
+import { logger } from '@/lib/logger';
 
 /** Partial update: any rider field, plus the active toggle. */
 const updateRiderSchema = riderFormSchema
@@ -44,17 +44,15 @@ export async function GET(request: Request) {
 
     return NextResponse.json({ riders });
   } catch (error) {
-    console.error('Fetch riders error:', error);
+    logger.error('Fetch riders error', error);
     return NextResponse.json({ error: 'Failed to fetch delivery riders' }, { status: 500 });
   }
 }
 
 export async function POST(request: Request) {
   try {
-    const session = await getCurrentUser();
-    if (!session || (session.role !== 'ADMIN' && session.role !== 'MANAGER')) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 403 });
-    }
+    const auth = await requireUser(MANAGEMENT_ROLES);
+    if (!auth.ok) return auth.response;
 
     const parsed = await parseBody(request, riderFormSchema);
     if (!parsed.ok) return parsed.response;
@@ -81,7 +79,7 @@ export async function POST(request: Request) {
 
     return NextResponse.json({ success: true, rider });
   } catch (error) {
-    console.error('Create rider error:', error);
+    logger.error('Create rider error', error);
     if (isDuplicateKeyError(error)) {
       return NextResponse.json({ error: PHONE_TAKEN }, { status: 409 });
     }
@@ -94,10 +92,8 @@ export async function POST(request: Request) {
 
 export async function PUT(request: Request) {
   try {
-    const session = await getCurrentUser();
-    if (!session || (session.role !== 'ADMIN' && session.role !== 'MANAGER')) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 403 });
-    }
+    const auth = await requireUser(MANAGEMENT_ROLES);
+    if (!auth.ok) return auth.response;
 
     const parsed = await parseBody(request, updateRiderSchema);
     if (!parsed.ok) return parsed.response;
@@ -124,7 +120,7 @@ export async function PUT(request: Request) {
 
     return NextResponse.json({ success: true, rider });
   } catch (error) {
-    console.error('Update rider error:', error);
+    logger.error('Update rider error', error);
     if (isDuplicateKeyError(error)) {
       return NextResponse.json({ error: PHONE_TAKEN }, { status: 409 });
     }
@@ -137,10 +133,8 @@ export async function PUT(request: Request) {
 
 export async function DELETE(request: Request) {
   try {
-    const session = await getCurrentUser();
-    if (!session || session.role !== 'ADMIN') {
-      return NextResponse.json({ error: 'Only Admin can delete delivery riders' }, { status: 403 });
-    }
+    const auth = await requireUser(['ADMIN'], 'Only Admin can delete delivery riders');
+    if (!auth.ok) return auth.response;
 
     const { searchParams } = new URL(request.url);
     const id = searchParams.get('id');
@@ -165,7 +159,7 @@ export async function DELETE(request: Request) {
 
     return NextResponse.json({ success: true, message: 'Delivery rider deleted successfully' });
   } catch (error) {
-    console.error('Delete rider error:', error);
+    logger.error('Delete rider error', error);
     return NextResponse.json(
       { error: errorMessage(error, 'Failed to delete delivery rider') },
       { status: 500 },

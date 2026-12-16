@@ -18,6 +18,13 @@ const eslintConfig = [
       ],
     },
   },
+  // No console in app code: server routes log through src/lib/logger.ts, and
+  // the browser tells staff and customers what happened with toasts.
+  {
+    files: ['src/**/*.{ts,tsx}'],
+    ignores: ['src/lib/logger.ts', 'src/**/__tests__/**'],
+    rules: { 'no-console': 'error' },
+  },
   // Last: turn off stylistic rules that would fight Prettier.
   prettierConfig,
 ];

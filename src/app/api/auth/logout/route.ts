@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { getCurrentUser } from '@/lib/auth';
 import { collection, newDoc } from '@/lib/db';
 import { isValidObjectId } from '@/lib/utils';
+import { logger } from '@/lib/logger';
 
 export async function POST() {
   try {
@@ -18,11 +19,11 @@ export async function POST() {
           }),
         );
       } catch (auditErr) {
-        console.warn('Logout audit log creation skipped:', auditErr);
+        logger.warn('Logout audit log creation skipped', auditErr);
       }
     }
   } catch (e) {
-    console.warn('Get current user during logout skipped:', e);
+    logger.warn('Get current user during logout skipped', e);
   }
 
   const response = NextResponse.json({ success: true, message: 'Logged out successfully' });

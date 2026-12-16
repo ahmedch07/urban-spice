@@ -1,4 +1,6 @@
 import { NextResponse } from 'next/server';
+import { requireUser } from '@/lib/api-auth';
+import { hashPassword } from '@/lib/auth';
 import { errorMessage } from '@/lib/types';
 import {
   collection,
@@ -9,9 +11,9 @@ import {
   withTransaction,
   type UserDoc,
 } from '@/lib/db';
-import { getCurrentUser, hashPassword } from '@/lib/auth';
 import { flag, objectId, parseBody } from '@/lib/validation';
 import { createEmployeeFormSchema, editEmployeeFormSchema } from '@/lib/schemas/forms';
+import { logger } from '@/lib/logger';
 
 /** Any profile field may be sent; an empty password keeps the current one. */
 const updateEmployeeSchema = editEmployeeFormSchema
@@ -56,16 +58,14 @@ async function createSafeAuditLog(
       }),
     );
   } catch (err) {
-    console.warn('Audit log creation skipped:', err);
+    logger.warn('Audit log creation skipped', err);
   }
 }
 
 export async function GET() {
   try {
-    const session = await getCurrentUser();
-    if (!session || session.role !== 'ADMIN') {
-      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
-    }
+    const auth = await requireUser(['ADMIN']);
+    if (!auth.ok) return auth.response;
 
     const users = await collection('User');
     const docs = await users
@@ -101,10 +101,9 @@ export async function GET() {
 
 export async function POST(request: Request) {
   try {
-    const session = await getCurrentUser();
-    if (!session || session.role !== 'ADMIN') {
-      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
-    }
+    const auth = await requireUser(['ADMIN']);
+    if (!auth.ok) return auth.response;
+    const session = auth.user;
 
     const parsed = await parseBody(request, createEmployeeFormSchema);
     if (!parsed.ok) return parsed.response;
@@ -137,7 +136,7 @@ export async function POST(request: Request) {
 
     return NextResponse.json({ success: true, employee: newEmployee });
   } catch (error) {
-    console.error('Create employee error:', error);
+    logger.error('Create employee error', error);
     if (isDuplicateKeyError(error)) {
       return NextResponse.json({ error: 'User email already exists' }, { status: 400 });
     }
@@ -150,10 +149,9 @@ export async function POST(request: Request) {
 
 export async function PUT(request: Request) {
   try {
-    const session = await getCurrentUser();
-    if (!session || session.role !== 'ADMIN') {
-      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
-    }
+    const auth = await requireUser(['ADMIN']);
+    if (!auth.ok) return auth.response;
+    const session = auth.user;
 
     const parsed = await parseBody(request, updateEmployeeSchema);
     if (!parsed.ok) return parsed.response;
@@ -225,10 +223,9 @@ export async function PUT(request: Request) {
 
 export async function DELETE(request: Request) {
   try {
-    const session = await getCurrentUser();
-    if (!session || session.role !== 'ADMIN') {
-      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
-    }
+    const auth = await requireUser(['ADMIN']);
+    if (!auth.ok) return auth.response;
+    const session = auth.user;
 
     const { searchParams } = new URL(request.url);
     const id = searchParams.get('id');

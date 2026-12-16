@@ -1,4 +1,5 @@
 import { collection, newDoc, toObjectId } from '@/lib/db';
+import { logger } from '@/lib/logger';
 
 /** Audit log entry that never fails the request (unknown user → userId null). */
 export async function createSafeAuditLog(
@@ -27,6 +28,6 @@ export async function createSafeAuditLog(
       }),
     );
   } catch (err) {
-    console.warn('Audit log skipped:', err);
+    logger.warn('Audit log skipped', err);
   }
 }

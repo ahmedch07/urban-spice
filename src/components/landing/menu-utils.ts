@@ -1,3 +1,4 @@
+import { pizzaSizeFallbackPrice, pizzaToppingPrice, posExtraTopping } from '@/lib/order-pricing';
 import type { CartItem, Customer, MenuData, OrderType, PaymentMethod, Product } from './types';
 
 export type PizzaConfiguration = {
@@ -64,18 +65,12 @@ export function getDrinkSizeLabel(productName: string, drinkKey: string) {
   return label;
 }
 
+/** The add-on this item offers, priced as at the counter (same rule the server charges). */
 export function getPosExtraTopping(product: Product) {
-  const category = product.category?.slug?.toLowerCase() || '';
-  const name = product.name.toLowerCase();
-
-  if (category === 'pasta') {
-    return { name: 'Extra Topping', price: name.includes('(half)') ? 70 : 150 };
-  }
-  if (category === 'sandwiches') return { name: 'Extra Topping', price: 150 };
-  if (category === 'burgers') return { name: 'With Cheese', price: 100 };
-  if (name === 'loaded fries') return { name: 'Extra Topping', price: 150 };
-
-  return undefined;
+  return (
+    posExtraTopping({ name: product.name, categorySlug: product.category?.slug ?? null }) ??
+    undefined
+  );
 }
 
 function getPizzaFlavorOrder(name: string) {
@@ -278,25 +273,28 @@ export function groupDrinks(menu: MenuData | undefined) {
   }));
 }
 
-/** Price of a configured cart line (pizza flavour/size/crust/toppings or base price + optional extra). */
+/**
+ * Price of a configured cart line (pizza flavour/size/crust/toppings or base
+ * price + optional extra), by the rules in lib/order-pricing.ts that the server
+ * charges with, so the cart total matches the bill.
+ */
 export function getConfiguredPrice(
   menu: MenuData,
   product: Product,
   configuration: PizzaConfiguration,
   extraToppingPrice = 0,
 ) {
+  if (!product.isPizza) return product.basePrice + extraToppingPrice;
   const flavor = menu.flavors.find((item) => item.id === configuration.flavorId);
-  const flavorPrice = flavor?.flavorPrices.find(
-    (item) => item.sizeId === configuration.sizeId,
-  )?.price;
+  const sizeCode = menu.sizes.find((item) => item.id === configuration.sizeId)?.code;
+  const flavorPrice =
+    flavor?.flavorPrices.find((item) => item.sizeId === configuration.sizeId)?.price ??
+    pizzaSizeFallbackPrice(sizeCode);
   const crustPrice =
     menu.crusts.find((item) => item.id === configuration.crustId)?.additionalPrice || 0;
-  const toppingsPrice = configuration.toppingIds.reduce(
-    (total, toppingId) =>
-      total + (menu.toppings.find((item) => item.id === toppingId)?.additionalPrice || 0),
-    0,
-  );
-  return product.isPizza
-    ? (flavorPrice || product.basePrice) + crustPrice + toppingsPrice
-    : product.basePrice + extraToppingPrice;
+  const toppingsPrice = configuration.toppingIds.reduce((total, toppingId) => {
+    const topping = menu.toppings.find((item) => item.id === toppingId);
+    return total + (topping ? pizzaToppingPrice(topping.name, sizeCode) : 0);
+  }, 0);
+  return flavorPrice + crustPrice + toppingsPrice;
 }

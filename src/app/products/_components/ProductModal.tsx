@@ -6,6 +6,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
 import ImageUploadInput from '@/components/ImageUploadInput';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import {
   Select,
@@ -16,6 +17,7 @@ import {
 } from '@/components/ui/select';
 import { X, AlertCircle } from 'lucide-react';
 import { errorMessage, type CategoryItem, type ProductItem } from '@/lib/types';
+import { api } from '@/lib/api-client';
 
 const productSchema = z.object({
   name: z.string().min(1, 'Product name is required'),
@@ -82,29 +84,12 @@ export function ProductModal({ product, categories, onClose, onSuccess }: Produc
         isPizza: values.isPizza,
       };
 
-      let res;
-      if (product) {
-        res = await fetch('/api/products', {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ id: product.id, ...payload }),
-        });
-      } else {
-        res = await fetch('/api/products', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload),
-        });
-      }
-
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        setFormError(data.error || `Could not save product (error ${res.status})`);
-        return;
-      }
+      const options = { errorMessage: 'Could not save product' };
+      if (product) await api.put('/api/products', { id: product.id, ...payload }, options);
+      else await api.post('/api/products', payload, options);
       await onSuccess();
     } catch (error) {
-      setFormError(errorMessage(error, 'Network error saving product'));
+      setFormError(errorMessage(error, 'Could not save product'));
     }
   };
 
@@ -243,11 +228,18 @@ export function ProductModal({ product, categories, onClose, onSuccess }: Produc
           </div>
 
           <div className="flex items-center space-x-2 pt-1">
-            <input
-              type="checkbox"
-              id="isPizza"
-              {...register('isPizza')}
-              className="rounded border-slate-800 text-amber-500 focus:ring-amber-500"
+            <Controller
+              name="isPizza"
+              control={control}
+              render={({ field }) => (
+                <Checkbox
+                  id="isPizza"
+                  ref={field.ref}
+                  checked={!!field.value}
+                  onCheckedChange={(checked) => field.onChange(checked === true)}
+                  onBlur={field.onBlur}
+                />
+              )}
             />
             <label
               htmlFor="isPizza"

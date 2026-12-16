@@ -1,8 +1,28 @@
 import { ColumnDef } from '@/components/ui/data-table';
 import { Button } from '@/components/ui/button';
-import { Pencil, Printer, Trash2 } from 'lucide-react';
+import { Bike, Pencil, Printer, Trash2 } from 'lucide-react';
 import { formatCurrency, formatDate } from '@/lib/utils';
 import type { OrderRecord } from '@/lib/types';
+import { OptionSelect } from '@/components/ui/option-select';
+
+const KITCHEN_STATUSES = [
+  { value: 'PENDING', label: 'Pending' },
+  { value: 'PREPARING', label: 'Preparing' },
+  { value: 'READY', label: 'Ready' },
+  { value: 'OUT_FOR_DELIVERY', label: 'Out for delivery' },
+  { value: 'COMPLETED', label: 'Completed' },
+  { value: 'CANCELLED', label: 'Cancelled' },
+  { value: 'REFUNDED', label: 'Refunded' },
+];
+
+/** Trigger colours: green when done, red when cancelled/refunded, amber while in progress. */
+function kitchenStatusTone(status: string) {
+  if (status === 'COMPLETED')
+    return 'text-emerald-400 border-emerald-500/30 focus:border-emerald-500 focus:ring-emerald-500/40';
+  if (status === 'CANCELLED' || status === 'REFUNDED')
+    return 'text-rose-400 border-rose-500/30 focus:border-rose-500 focus:ring-rose-500/40';
+  return 'text-amber-400 border-amber-500/30';
+}
 
 interface OrderColumnsProps<T extends OrderRecord> {
   onUpdateStatus: (orderId: string, status: string) => void;
@@ -57,7 +77,10 @@ export function getOrderColumns<T extends OrderRecord = OrderRecord>({
             <div className="text-[11px] font-bold text-amber-400 font-mono">{o.tableNo}</div>
           )}
           {o.riderName && (
-            <div className="text-[10px] font-bold text-sky-400 font-mono">🏍 {o.riderName}</div>
+            <div className="flex items-center gap-1 text-[10px] font-bold text-sky-400 font-mono">
+              <Bike className="h-3 w-3" aria-hidden="true" />
+              {o.riderName}
+            </div>
           )}
         </div>
       ),
@@ -101,25 +124,14 @@ export function getOrderColumns<T extends OrderRecord = OrderRecord>({
     {
       header: 'Kitchen Status',
       cell: (o) => (
-        <select
+        <OptionSelect
           value={o.status}
-          onChange={(e) => onUpdateStatus(o.id, e.target.value)}
-          className={`px-2 py-1 rounded-xl text-[10px] font-extrabold uppercase border focus:outline-none bg-slate-950 ${
-            o.status === 'COMPLETED'
-              ? 'text-emerald-400 border-emerald-500/30'
-              : o.status === 'CANCELLED' || o.status === 'REFUNDED'
-                ? 'text-rose-400 border-rose-500/30'
-                : 'text-amber-400 border-amber-500/30'
-          }`}
-        >
-          <option value="PENDING">PENDING</option>
-          <option value="PREPARING">PREPARING</option>
-          <option value="READY">READY</option>
-          <option value="OUT_FOR_DELIVERY">OUT FOR DELIVERY</option>
-          <option value="COMPLETED">COMPLETED</option>
-          <option value="CANCELLED">CANCELLED</option>
-          <option value="REFUNDED">REFUNDED</option>
-        </select>
+          onValueChange={(status) => onUpdateStatus(o.id, status)}
+          options={KITCHEN_STATUSES}
+          aria-label={`Kitchen status for ${o.invoiceNo}`}
+          className={`h-8 w-[150px] rounded-xl bg-slate-950 px-3 text-[10px] font-extrabold uppercase tracking-wide ${kitchenStatusTone(o.status)}`}
+          itemClassName="text-[11px] font-bold uppercase tracking-wide"
+        />
       ),
     },
     {

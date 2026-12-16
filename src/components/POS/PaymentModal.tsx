@@ -9,7 +9,7 @@ import {
   type PaymentFormInput,
   type PaymentFormValues,
 } from '@/lib/schemas/forms';
-import { X, CreditCard, Banknote, Building2, Globe, CheckCircle2 } from 'lucide-react';
+import { X, CreditCard, CheckCircle2 } from 'lucide-react';
 import { toast } from '@/components/ui/sonner';
 import { formatCurrency } from '@/lib/utils';
 import {
@@ -27,10 +27,16 @@ import {
   calculateQuickCashAmount,
   type DiscountType,
 } from './cart-math';
+import { Input } from '@/components/ui/input';
+import { PaymentMethodPicker } from './payment/PaymentMethodPicker';
+import { api, ApiError } from '@/lib/api-client';
+import { errorMessage } from '@/lib/types';
+
+/** Quick-cash buttons: the exact amount, then the total plus these. */
+const QUICK_CASH = [0, 500, 1000, 5000];
 
 interface OrderApiResponse {
   order: OrderRecord;
-  error?: string;
 }
 
 interface PaymentModalProps {
@@ -123,72 +129,56 @@ function PaymentModalBody({
     setIsSubmitting(true);
 
     try {
-      let data: OrderApiResponse;
-
-      if (activeOrderId) {
-        // Settle / Pay an existing open table order
-        const res = await fetch(`/api/orders/${activeOrderId}`, {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            status: 'COMPLETED',
-            paymentStatus: 'PAID',
-            paymentMethod,
-            amountPaid,
-            notes,
-            items: cart,
-            riderId: selectedRider?.id || null,
-            riderName: selectedRider?.name || null,
-            riderPhone: selectedRider?.phone || null,
-            deliveryFee: effectiveDeliveryFee,
-          }),
-        });
-
-        data = await res.json();
-        if (!res.ok) {
-          setErrorMsg(data.error || 'Failed to complete payment for table order');
-          setIsSubmitting(false);
-          return;
-        }
-      } else {
-        // Create and complete new paid order
-        const res = await fetch('/api/orders', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            customerId: selectedCustomer?.id || null,
-            tableId: selectedTable?.id || null,
-            tableNo: selectedTable?.name || tableNo || null,
-            riderId: selectedRider?.id || null,
-            riderName: selectedRider?.name || null,
-            riderPhone: selectedRider?.phone || null,
-            deliveryFee: effectiveDeliveryFee,
-            orderType,
-            items: cart,
-            discount,
-            discountType,
-            tax: taxRate,
-            paymentMethod,
-            amountPaid,
-            notes,
-            paymentStatus: 'PAID',
-          }),
-        });
-
-        data = await res.json();
-        if (!res.ok) {
-          setErrorMsg(data.error || 'Failed to complete payment');
-          setIsSubmitting(false);
-          return;
-        }
-      }
+      const rider = {
+        riderId: selectedRider?.id || null,
+        riderName: selectedRider?.name || null,
+        riderPhone: selectedRider?.phone || null,
+        deliveryFee: effectiveDeliveryFee,
+      };
+      const data = activeOrderId
+        ? // Settle / pay an existing open table order
+          await api.put<OrderApiResponse>(
+            `/api/orders/${activeOrderId}`,
+            {
+              status: 'COMPLETED',
+              paymentStatus: 'PAID',
+              paymentMethod,
+              amountPaid,
+              notes,
+              items: cart,
+              ...rider,
+            },
+            { errorMessage: 'Failed to complete payment for table order' },
+          )
+        : // Create and complete a new paid order
+          await api.post<OrderApiResponse>(
+            '/api/orders',
+            {
+              customerId: selectedCustomer?.id || null,
+              tableId: selectedTable?.id || null,
+              tableNo: selectedTable?.name || tableNo || null,
+              ...rider,
+              orderType,
+              items: cart,
+              discount,
+              discountType,
+              tax: taxRate,
+              paymentMethod,
+              amountPaid,
+              notes,
+              paymentStatus: 'PAID',
+            },
+            { errorMessage: 'Failed to complete payment' },
+          );
 
       setIsSubmitting(false);
       toast.success('Payment completed successfully!');
       onOrderCompleted(data.order);
-    } catch {
-      toast.error('Network error submitting payment');
-      setErrorMsg('Network error submitting payment');
+    } catch (error) {
+      const message = errorMessage(error, 'Failed to complete payment');
+      // A refusal (store closed, out of stock) shows in the form; a lost connection also as a toast.
+      if (error instanceof ApiError && error.status === 0) toast.error(message);
+      setErrorMsg(message);
       setIsSubmitting(false);
     }
   };
@@ -260,65 +250,7 @@ function PaymentModalBody({
             </div>
           </div>
 
-          {/* Payment Method Selector */}
-          <div className="space-y-2">
-            <label className="block text-xs font-bold text-slate-300 uppercase tracking-wider">
-              Payment Method
-            </label>
-            <div className="grid grid-cols-4 gap-2">
-              <button
-                type="button"
-                onClick={() => setPaymentMethod('CASH')}
-                className={`py-3 rounded-2xl border flex flex-col items-center justify-center space-y-1.5 transition-all ${
-                  paymentMethod === 'CASH'
-                    ? 'bg-amber-500 text-slate-950 border-amber-400 font-bold shadow-lg shadow-amber-500/20'
-                    : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-slate-200'
-                }`}
-              >
-                <Banknote className="w-5 h-5" />
-                <span className="text-xs">Cash</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setPaymentMethod('CARD')}
-                className={`py-3 rounded-2xl border flex flex-col items-center justify-center space-y-1.5 transition-all ${
-                  paymentMethod === 'CARD'
-                    ? 'bg-amber-500 text-slate-950 border-amber-400 font-bold shadow-lg shadow-amber-500/20'
-                    : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-slate-200'
-                }`}
-              >
-                <CreditCard className="w-5 h-5" />
-                <span className="text-xs">Card</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setPaymentMethod('BANK')}
-                className={`py-3 rounded-2xl border flex flex-col items-center justify-center space-y-1.5 transition-all ${
-                  paymentMethod === 'BANK'
-                    ? 'bg-amber-500 text-slate-950 border-amber-400 font-bold shadow-lg shadow-amber-500/20'
-                    : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-slate-200'
-                }`}
-              >
-                <Building2 className="w-5 h-5" />
-                <span className="text-xs">Bank Transfer</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setPaymentMethod('ONLINE')}
-                className={`py-3 rounded-2xl border flex flex-col items-center justify-center space-y-1.5 transition-all ${
-                  paymentMethod === 'ONLINE'
-                    ? 'bg-amber-500 text-slate-950 border-amber-400 font-bold shadow-lg shadow-amber-500/20'
-                    : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-slate-200'
-                }`}
-              >
-                <Globe className="w-5 h-5" />
-                <span className="text-xs">Online / Easypaisa</span>
-              </button>
-            </div>
-          </div>
+          <PaymentMethodPicker value={paymentMethod} onChange={setPaymentMethod} />
 
           {/* Cash Received & Change Calculations (Only if Cash selected) */}
           {paymentMethod === 'CASH' && (
@@ -330,16 +262,15 @@ function PaymentModalBody({
                 >
                   Tendered Cash Received (Rs.)
                 </label>
-                <input
+                <Input
                   id="payment-amount"
                   type="number"
                   inputMode="decimal"
                   min={0}
                   {...register('amountPaid')}
+                  error={!!errors.amountPaid}
                   aria-invalid={!!errors.amountPaid}
-                  className={`w-full bg-slate-900 border rounded-xl px-4 py-2.5 text-lg font-mono font-bold text-amber-400 focus:outline-none focus:border-amber-500 ${
-                    errors.amountPaid ? 'border-red-500/70' : 'border-slate-800'
-                  }`}
+                  className="h-auto bg-slate-900 px-4 py-2.5 font-mono text-lg font-bold text-amber-400"
                 />
                 <FieldError message={errors.amountPaid?.message} />
               </div>
@@ -347,34 +278,18 @@ function PaymentModalBody({
               {/* Quick Cash Buttons */}
               <div className="flex items-center gap-2 flex-wrap">
                 <span className="text-[11px] text-slate-500 font-semibold">Quick Cash:</span>
-                <button
-                  type="button"
-                  onClick={() => handleQuickCash(0)}
-                  className="px-3 py-1 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-lg text-xs font-mono font-bold border border-slate-700 transition"
-                >
-                  Exact ({formatCurrency(grandTotal)})
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleQuickCash(500)}
-                  className="px-3 py-1 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-lg text-xs font-mono font-bold border border-slate-700 transition"
-                >
-                  +500
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleQuickCash(1000)}
-                  className="px-3 py-1 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-lg text-xs font-mono font-bold border border-slate-700 transition"
-                >
-                  +1,000
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleQuickCash(5000)}
-                  className="px-3 py-1 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-lg text-xs font-mono font-bold border border-slate-700 transition"
-                >
-                  +5,000
-                </button>
+                {QUICK_CASH.map((extra) => (
+                  <button
+                    key={extra}
+                    type="button"
+                    onClick={() => handleQuickCash(extra)}
+                    className="px-3 py-1 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-lg text-xs font-mono font-bold border border-slate-700 transition"
+                  >
+                    {extra === 0
+                      ? `Exact (${formatCurrency(grandTotal)})`
+                      : `+${extra.toLocaleString('en-US')}`}
+                  </button>
+                ))}
               </div>
 
               {/* Change calculation */}
@@ -401,13 +316,13 @@ function PaymentModalBody({
             >
               Order Notes / Instructions (Optional)
             </label>
-            <input
+            <Input
               id="payment-notes"
               type="text"
               maxLength={300}
               {...register('notes')}
               placeholder="e.g. Less spicy, packing with extra sauces"
-              className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-100 focus:outline-none focus:border-amber-500"
+              className="h-auto"
             />
             <FieldError message={errors.notes?.message} />
           </div>

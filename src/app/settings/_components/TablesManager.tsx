@@ -1,17 +1,24 @@
 'use client';
 
+import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Button } from '@/components/ui/button';
+import { DeleteConfirmModal } from '@/components/ui/delete-confirm-modal';
 import { Input } from '@/components/ui/input';
 import { FieldError } from '@/components/ui/field-error';
 import { tableFormSchema, type TableFormInput, type TableFormValues } from '@/lib/schemas/forms';
 import { toast } from '@/components/ui/sonner';
 import { useApp } from '@/context/AppContext';
 import { Armchair, Plus, Trash2 } from 'lucide-react';
+import { api } from '@/lib/api-client';
+import { errorMessage } from '@/lib/types';
 
 export function TablesManager() {
   const { tables, refreshTables } = useApp();
+  const [tableToDelete, setTableToDelete] = useState<{ id: string; name: string } | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
 
   const {
     register,
@@ -30,56 +37,44 @@ export function TablesManager() {
       return;
     }
     try {
-      const res = await fetch('/api/tables', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(values),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        toast.error(data.error || 'Failed to add table');
-        return;
-      }
+      await api.post('/api/tables', values, { errorMessage: 'Failed to add table' });
       toast.success(`Table ${values.name} created!`);
       reset({ name: '', number: '', capacity: String(values.capacity) });
       await refreshTables();
-    } catch {
-      toast.error('Network error adding table');
+    } catch (error) {
+      toast.error(errorMessage(error, 'Failed to add table'));
     }
   };
 
-  const handleDeleteTable = async (tableId: string, tableName: string) => {
-    if (!confirm(`Are you sure you want to remove ${tableName}?`)) return;
+  const handleDeleteTable = async () => {
+    if (!tableToDelete) return;
+    setIsDeleting(true);
+    setDeleteError('');
     try {
-      const res = await fetch(`/api/tables/${tableId}`, { method: 'DELETE' });
-      const data = await res.json();
-      if (!res.ok) {
-        toast.error(data.error || 'Failed to delete table');
-        return;
-      }
-      toast.success(`${tableName} deleted`);
+      await api.delete(`/api/tables/${tableToDelete.id}`, {
+        errorMessage: 'Failed to delete table',
+      });
+      toast.success(`${tableToDelete.name} deleted`);
+      setTableToDelete(null);
       await refreshTables();
-    } catch {
-      toast.error('Failed to delete table');
+    } catch (error) {
+      setDeleteError(errorMessage(error, 'Failed to delete table'));
+    } finally {
+      setIsDeleting(false);
     }
   };
 
   const handleTableStatusChange = async (tableId: string, status: 'AVAILABLE' | 'RESERVED') => {
     try {
-      const res = await fetch(`/api/tables/${tableId}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ status }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        toast.error(data.error || 'Failed to update table status');
-        return;
-      }
+      await api.put(
+        `/api/tables/${tableId}`,
+        { status },
+        { errorMessage: 'Failed to update table status' },
+      );
       toast.success(`Table marked ${status === 'RESERVED' ? 'Reserved' : 'Available'}`);
       await refreshTables();
-    } catch {
-      toast.error('Failed to update table status');
+    } catch (error) {
+      toast.error(errorMessage(error, 'Failed to update table status'));
     }
   };
 
@@ -193,7 +188,10 @@ export function TablesManager() {
 
             <button
               type="button"
-              onClick={() => handleDeleteTable(table.id, table.name)}
+              onClick={() => {
+                setDeleteError('');
+                setTableToDelete({ id: table.id, name: table.name });
+              }}
               className="p-1.5 text-slate-500 hover:text-red-400 rounded-lg hover:bg-slate-900 transition-colors"
               title={`Delete ${table.name}`}
             >
@@ -202,6 +200,21 @@ export function TablesManager() {
           </div>
         ))}
       </div>
+
+      <DeleteConfirmModal
+        isOpen={!!tableToDelete}
+        onClose={() => setTableToDelete(null)}
+        onConfirm={handleDeleteTable}
+        isLoading={isDeleting}
+        errorMsg={deleteError}
+        title="Remove Table?"
+        description={
+          tableToDelete
+            ? `Remove ${tableToDelete.name}? Past orders keep the table name.`
+            : undefined
+        }
+        confirmText="Remove Table"
+      />
     </div>
   );
 }

@@ -13,6 +13,7 @@ interface IndexDef {
   key: IndexSpecification;
   name: string;
   unique?: boolean;
+  expireAfterSeconds?: number;
 }
 
 // Names match the indexes already in the database, so running it again changes nothing.
@@ -48,13 +49,35 @@ const INDEXES: IndexDef[] = [
   { collection: 'SalesDay', key: { dateKey: 1 }, name: 'SalesDay_dateKey_idx' },
   { collection: 'SalesDay', key: { status: 1 }, name: 'SalesDay_status_idx' },
   { collection: 'SalesDay', key: { closedAt: 1 }, name: 'SalesDay_closedAt_idx' },
+  // Order lists, the "has anything changed" poll, reports and order loading.
+  // No two orders may share an invoice number.
+  { collection: 'Order', key: { invoiceNo: 1 }, name: 'Order_invoiceNo_key', unique: true },
+  { collection: 'Order', key: { createdAt: -1 }, name: 'Order_createdAt_idx' },
+  { collection: 'Order', key: { salesDayId: 1 }, name: 'Order_salesDayId_idx' },
+  { collection: 'OrderItem', key: { orderId: 1 }, name: 'OrderItem_orderId_idx' },
+  {
+    collection: 'OrderItemTopping',
+    key: { orderItemId: 1 },
+    name: 'OrderItemTopping_orderItemId_idx',
+  },
+  // Rate-limit windows delete themselves once they end.
+  {
+    collection: 'RateLimit',
+    key: { expiresAt: 1 },
+    name: 'RateLimit_expiresAt_ttl',
+    expireAfterSeconds: 0,
+  },
 ];
 
 export async function ensureIndexes(db: Db): Promise<void> {
   for (const index of INDEXES) {
-    await db
-      .collection(index.collection)
-      .createIndex(index.key, { name: index.name, ...(index.unique ? { unique: true } : {}) });
+    await db.collection(index.collection).createIndex(index.key, {
+      name: index.name,
+      ...(index.unique ? { unique: true } : {}),
+      ...(index.expireAfterSeconds !== undefined
+        ? { expireAfterSeconds: index.expireAfterSeconds }
+        : {}),
+    });
   }
   console.log(`Ensured ${INDEXES.length} indexes.`);
 }

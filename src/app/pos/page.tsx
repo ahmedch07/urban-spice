@@ -127,8 +127,7 @@ export default function POSPage() {
       await refreshTables();
       await refreshOrders();
       order.resetOrder();
-    } catch (error) {
-      console.error('Send to kitchen failed', error);
+    } catch {
       toast.error('Network error sending order to kitchen');
     } finally {
       setIsSavingOpenOrder(false);

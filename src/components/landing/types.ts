@@ -15,7 +15,8 @@ export type MenuData = {
   categories: Array<{ id: string; name: string; slug?: string; sortOrder?: number }>;
   products: Product[];
   flavors: Flavor[];
-  sizes: Array<{ id: string; name: string }>;
+  /** `code` (S, M, L, XL) sets the topping price and the fallback pizza price. */
+  sizes: Array<{ id: string; name: string; code?: string }>;
   crusts: Array<{ id: string; name: string; additionalPrice: number }>;
   toppings: Array<{ id: string; name: string; additionalPrice: number }>;
   settings: {

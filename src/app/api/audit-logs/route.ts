@@ -1,13 +1,11 @@
 import { NextResponse } from 'next/server';
+import { requireUser } from '@/lib/api-auth';
 import { collection, fromDb } from '@/lib/db';
-import { getCurrentUser } from '@/lib/auth';
 
 export async function GET() {
   try {
-    const session = await getCurrentUser();
-    if (!session || session.role !== 'ADMIN') {
-      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
-    }
+    const auth = await requireUser(['ADMIN']);
+    if (!auth.ok) return auth.response;
 
     const auditLogs = await collection('AuditLog');
     const docs = await auditLogs.find().sort({ createdAt: -1 }).limit(100).toArray();

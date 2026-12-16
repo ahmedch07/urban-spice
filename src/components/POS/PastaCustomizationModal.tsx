@@ -4,6 +4,12 @@ import { useState } from 'react';
 import { Check, X } from 'lucide-react';
 import { CartItem, ProductItem } from '@/lib/types';
 import { displayProductName, formatCurrency } from '@/lib/utils';
+import { posExtraTopping } from '@/lib/order-pricing';
+
+/** Client-only id for a cart line (called from the click handler, never during render). */
+function newCartId() {
+  return `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+}
 
 interface PastaCustomizationModalProps {
   isOpen: boolean;
@@ -11,8 +17,6 @@ interface PastaCustomizationModalProps {
   onClose: () => void;
   onAddToCart: (item: CartItem) => void;
   title?: string;
-  extraToppingPrice?: number;
-  extraToppingName?: string;
 }
 
 export default function PastaCustomizationModal({
@@ -21,8 +25,6 @@ export default function PastaCustomizationModal({
   onClose,
   onAddToCart,
   title = 'Customize Pasta',
-  extraToppingPrice,
-  extraToppingName = 'Extra Topping',
 }: PastaCustomizationModalProps) {
   const [hasExtraTopping, setHasExtraTopping] = useState(false);
 
@@ -36,8 +38,13 @@ export default function PastaCustomizationModal({
 
   if (!isOpen || !product) return null;
 
-  const isHalf = product.name.toLowerCase().includes('(half)');
-  const toppingPrice = extraToppingPrice ?? (isHalf ? 70 : 150);
+  // Same add-on rule the server prices the order with (src/lib/order-pricing.ts).
+  const addOn = posExtraTopping({
+    name: product.name,
+    categorySlug: product.category?.slug ?? null,
+  }) ?? { name: 'Extra Topping', price: 150 };
+  const extraToppingName = addOn.name;
+  const toppingPrice = addOn.price;
   const unitPrice = product.basePrice + (hasExtraTopping ? toppingPrice : 0);
 
   const handleAdd = () => {
@@ -46,7 +53,7 @@ export default function PastaCustomizationModal({
       : [];
 
     onAddToCart({
-      cartId: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      cartId: newCartId(),
       productId: product.id,
       productName: displayProductName(product.name),
       isPizza: false,

@@ -10,6 +10,8 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { X, AlertCircle } from 'lucide-react';
 import type { CategoryItem } from '@/lib/types';
+import { api } from '@/lib/api-client';
+import { errorMessage } from '@/lib/types';
 
 const categorySchema = z.object({
   name: z.string().min(1, 'Category name is required'),
@@ -56,30 +58,12 @@ export function CategoryModal({ category, onClose, onSuccess }: CategoryModalPro
         image: values.image,
       };
 
-      let res;
-      if (category) {
-        res = await fetch('/api/categories', {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ id: category.id, ...payload }),
-        });
-      } else {
-        res = await fetch('/api/categories', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload),
-        });
-      }
-
-      const data = await res.json();
-      if (!res.ok) {
-        setCatError(data.error || 'Failed to save category');
-        return;
-      }
+      const options = { errorMessage: 'Failed to save category' };
+      if (category) await api.put('/api/categories', { id: category.id, ...payload }, options);
+      else await api.post('/api/categories', payload, options);
       onSuccess();
     } catch (error) {
-      console.error('Failed to save category', error);
-      setCatError('Network error saving category');
+      setCatError(errorMessage(error, 'Failed to save category'));
     }
   };
 

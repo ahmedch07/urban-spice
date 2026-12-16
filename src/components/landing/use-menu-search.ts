@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import type { Product } from './types';
+import { api } from '@/lib/api-client';
 
 export type MenuSearchState =
   | { status: 'idle' }
@@ -39,11 +40,10 @@ export function useMenuSearch(rawQuery: string): MenuSearchState {
     const timer = setTimeout(async () => {
       setState({ status: 'loading', query });
       try {
-        const response = await fetch(`/api/public/menu/search?q=${encodeURIComponent(query)}`, {
-          signal: controller.signal,
-        });
-        const data = await response.json();
-        if (!response.ok) throw new Error(data?.error || 'Search failed');
+        const data = await api.get<{ total: number; results: Product[] }>(
+          `/api/public/menu/search?q=${encodeURIComponent(query)}`,
+          { signal: controller.signal, errorMessage: 'Search failed' },
+        );
         const done: DoneState = { status: 'done', query, total: data.total, results: data.results };
         if (cache.size >= CACHE_LIMIT) cache.delete(cache.keys().next().value as string);
         cache.set(key, done);

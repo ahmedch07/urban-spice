@@ -2,6 +2,8 @@
 
 import { useCallback, useState } from 'react';
 import type { PizzaDeleteTarget } from './types';
+import { api } from '@/lib/api-client';
+import { errorMessage } from '@/lib/types';
 
 const DELETE_ENDPOINTS: Record<PizzaDeleteTarget['type'], string> = {
   flavor: '/api/pizza-management/flavors',
@@ -29,18 +31,11 @@ export function usePizzaDelete(onDeleted: () => void | Promise<void>) {
     setDeleteErrorMsg('');
     try {
       const endpoint = `${DELETE_ENDPOINTS[deleteTarget.type]}?id=${deleteTarget.id}`;
-      const res = await fetch(endpoint, { method: 'DELETE' });
-      const data = await res.json();
-      if (!res.ok) {
-        setDeleteErrorMsg(data.error || `Failed to delete ${deleteTarget.type}`);
-        setIsDeleting(false);
-        return;
-      }
+      await api.delete(endpoint, { errorMessage: `Failed to delete ${deleteTarget.type}` });
       setDeleteTarget(null);
       onDeleted();
     } catch (error) {
-      console.error(`Failed to delete ${deleteTarget.type}`, error);
-      setDeleteErrorMsg('Network error deleting item');
+      setDeleteErrorMsg(errorMessage(error, `Failed to delete ${deleteTarget.type}`));
     } finally {
       setIsDeleting(false);
     }

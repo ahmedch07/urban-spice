@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { clientIp, rateLimit } from '@/lib/rate-limit';
 import { searchPublicMenu } from '@/lib/public-menu-search';
+import { logger } from '@/lib/logger';
 
 export const dynamic = 'force-dynamic';
 
@@ -21,7 +22,7 @@ export async function GET(request: Request) {
       headers: { 'Cache-Control': 'no-store, max-age=0' },
     });
   } catch (error) {
-    console.error('Menu search error:', error);
+    logger.error('Menu search error', error);
     return NextResponse.json({ error: 'Search is unavailable right now' }, { status: 500 });
   }
 }

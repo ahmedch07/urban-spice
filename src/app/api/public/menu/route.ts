@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getPublicMenu } from '@/lib/public-menu';
+import { logger } from '@/lib/logger';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -11,7 +12,7 @@ export async function GET() {
       headers: { 'Cache-Control': 'no-store, max-age=0' },
     });
   } catch (error) {
-    console.error('Public menu error:', error);
+    logger.error('Public menu error', error);
     return NextResponse.json({ error: 'Unable to load menu' }, { status: 500 });
   }
 }

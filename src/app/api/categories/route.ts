@@ -9,8 +9,7 @@ import {
   withTransaction,
   type CategoryDoc,
 } from '@/lib/db';
-import { getCurrentUser } from '@/lib/auth';
-import { requireUser } from '@/lib/api-auth';
+import { requireUser, MANAGEMENT_ROLES } from '@/lib/api-auth';
 import { cascadeProductDelete } from '@/app/api/products/_lib/cascade';
 import { z } from 'zod';
 import {
@@ -58,10 +57,8 @@ export async function GET() {
 
 export async function POST(request: Request) {
   try {
-    const session = await getCurrentUser();
-    if (!session || (session.role !== 'ADMIN' && session.role !== 'MANAGER')) {
-      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
-    }
+    const auth = await requireUser(MANAGEMENT_ROLES);
+    if (!auth.ok) return auth.response;
 
     const parsed = await parseBody(request, createCategorySchema);
     if (!parsed.ok) return parsed.response;
@@ -92,10 +89,8 @@ export async function POST(request: Request) {
 
 export async function PUT(request: Request) {
   try {
-    const session = await getCurrentUser();
-    if (!session || (session.role !== 'ADMIN' && session.role !== 'MANAGER')) {
-      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
-    }
+    const auth = await requireUser(MANAGEMENT_ROLES);
+    if (!auth.ok) return auth.response;
 
     const parsed = await parseBody(request, updateCategorySchema);
     if (!parsed.ok) return parsed.response;
@@ -124,10 +119,8 @@ export async function PUT(request: Request) {
 
 export async function DELETE(request: Request) {
   try {
-    const session = await getCurrentUser();
-    if (!session || session.role !== 'ADMIN') {
-      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
-    }
+    const auth = await requireUser(['ADMIN']);
+    if (!auth.ok) return auth.response;
 
     const { searchParams } = new URL(request.url);
     const id = searchParams.get('id');

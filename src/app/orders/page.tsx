@@ -23,15 +23,14 @@ import { toast } from '@/components/ui/sonner';
 import { Search, RefreshCw } from 'lucide-react';
 import { useApp } from '@/context/AppContext';
 import { errorMessage, OrderRecord } from '@/lib/types';
+import { api } from '@/lib/api-client';
 
-/** GET an orders list; network/parse failures are reported and yield null. */
+/** GET an orders list; failures are reported and yield null. */
 async function requestOrders(url: string): Promise<{ orders?: OrderRecord[] } | null> {
   try {
-    const res = await fetch(url);
-    return await res.json();
+    return await api.get<{ orders?: OrderRecord[] }>(url);
   } catch (error) {
-    console.error('Failed to load orders', error);
-    toast.error('Failed to load orders');
+    toast.error(errorMessage(error, 'Failed to load orders'), { id: 'load-orders-page' });
     return null;
   }
 }
@@ -127,26 +126,19 @@ export default function OrdersPage() {
       setIsUpdatingStatus(true);
       setStatusErrorMsg('');
       try {
-        const res = await fetch(`/api/orders/${orderId}`, {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ status: newStatus }),
-        });
-        const data = await res.json();
-        if (!res.ok) {
-          setStatusErrorMsg(data.error || 'Failed to update order status');
-          toast.error(data.error || 'Failed to update order status');
-          setIsUpdatingStatus(false);
-          return;
-        }
+        await api.put(
+          `/api/orders/${orderId}`,
+          { status: newStatus },
+          { errorMessage: 'Failed to update order status' },
+        );
         toast.success(`Order status updated to ${newStatus}`);
         setStatusConfirm(null);
         fetchOrders();
         refreshOrders();
       } catch (error) {
-        console.error('Order status update failed', error);
-        toast.error('Network error updating status');
-        setStatusErrorMsg('Network error updating status');
+        const message = errorMessage(error, 'Failed to update order status');
+        toast.error(message);
+        setStatusErrorMsg(message);
       } finally {
         setIsUpdatingStatus(false);
       }
@@ -171,13 +163,9 @@ export default function OrdersPage() {
     setIsSavingOrder(true);
     setOrderActionError('');
     try {
-      const res = await fetch(`/api/orders/${editingOrder.id}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(updates),
+      await api.put(`/api/orders/${editingOrder.id}`, updates, {
+        errorMessage: 'Failed to update order',
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Failed to update order');
       toast.success('Order updated successfully');
       setEditingOrder(null);
       fetchOrders();
@@ -194,9 +182,9 @@ export default function OrdersPage() {
     setIsSavingOrder(true);
     setOrderActionError('');
     try {
-      const res = await fetch(`/api/orders/${deletingOrder.id}`, { method: 'DELETE' });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Failed to delete order');
+      await api.delete(`/api/orders/${deletingOrder.id}`, {
+        errorMessage: 'Failed to delete order',
+      });
       toast.success('Order deleted successfully');
       setDeletingOrder(null);
       fetchOrders();

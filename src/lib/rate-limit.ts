@@ -2,8 +2,9 @@
  * Small fixed-window, in-memory rate limiter.
  *
  * Best-effort only: on serverless each instance keeps its own counters, so it
- * slows brute force and spam but is not a hard global limit. Swap for a shared
- * store (e.g. Upstash Redis) if stricter guarantees are needed.
+ * slows abuse but is not a global limit. Login and online orders use
+ * `sharedRateLimit` (MongoDB) instead; this one suits cheap, high-volume
+ * endpoints such as menu search, and is that limiter's fallback.
  */
 type Bucket = { count: number; resetAt: number };
 

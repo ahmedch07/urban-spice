@@ -9,6 +9,8 @@ import { Input } from '@/components/ui/input';
 import { X, AlertCircle } from 'lucide-react';
 import type { CrustItem, ToppingItem } from '@/lib/types';
 import type { GenericItemType } from './types';
+import { api } from '@/lib/api-client';
+import { errorMessage } from '@/lib/types';
 
 const genericItemSchema = z.object({
   name: z.string().min(1, 'Item name is required'),
@@ -59,30 +61,12 @@ export function GenericCrustToppingModal({
         ...(type === 'topping' ? { stock: values.stock } : {}),
       };
 
-      let res;
-      if (item) {
-        res = await fetch(endpoint, {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ id: item.id, ...payload }),
-        });
-      } else {
-        res = await fetch(endpoint, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload),
-        });
-      }
-
-      const data = await res.json();
-      if (!res.ok) {
-        setGenericError(data.error || `Failed to save ${type}`);
-        return;
-      }
+      const options = { errorMessage: `Failed to save ${type}` };
+      if (item) await api.put(endpoint, { id: item.id, ...payload }, options);
+      else await api.post(endpoint, payload, options);
       onSuccess();
     } catch (error) {
-      console.error(`Failed to save ${type}`, error);
-      setGenericError(`Network error saving ${type}`);
+      setGenericError(errorMessage(error, `Failed to save ${type}`));
     }
   };
 

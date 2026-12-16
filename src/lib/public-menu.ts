@@ -51,7 +51,7 @@ export async function getPublicMenu(): Promise<MenuData> {
     ),
     collection('PizzaSize').then((c) =>
       c
-        .find({}, { projection: { _id: 1, name: 1 } })
+        .find({}, { projection: { _id: 1, name: 1, code: 1 } })
         .sort({ sortOrder: 1 })
         .toArray(),
     ),

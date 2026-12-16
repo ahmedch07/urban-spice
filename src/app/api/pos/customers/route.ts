@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { requireUser } from '@/lib/api-auth';
 import type { Filter } from 'mongodb';
 import { errorMessage } from '@/lib/types';
 import {
@@ -12,9 +13,9 @@ import {
   withTransaction,
   type CustomerDoc,
 } from '@/lib/db';
-import { getCurrentUser } from '@/lib/auth';
 import { objectId, parseBody } from '@/lib/validation';
 import { customerFormSchema } from '@/lib/schemas/forms';
+import { logger } from '@/lib/logger';
 
 /** Used when a customer is saved without a city. */
 const DEFAULT_CITY = 'Lahore';
@@ -30,8 +31,8 @@ function contains(text: string): { $regex: string } {
 
 export async function GET(request: Request) {
   try {
-    if (!(await getCurrentUser()))
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    const auth = await requireUser();
+    if (!auth.ok) return auth.response;
     const { searchParams } = new URL(request.url);
     const query = searchParams.get('q');
 
@@ -89,8 +90,8 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    if (!(await getCurrentUser()))
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    const auth = await requireUser();
+    if (!auth.ok) return auth.response;
     const parsed = await parseBody(request, customerFormSchema);
     if (!parsed.ok) return parsed.response;
     const { name, phone, whatsapp, email, address, city, notes } = parsed.data;
@@ -120,15 +121,15 @@ export async function POST(request: Request) {
 
     return NextResponse.json({ success: true, customer: newCustomer });
   } catch (error) {
-    console.error('Customer create error:', error);
+    logger.error('Customer create error', error);
     return NextResponse.json({ error: 'Failed to create customer' }, { status: 500 });
   }
 }
 
 export async function PUT(request: Request) {
   try {
-    if (!(await getCurrentUser()))
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    const auth = await requireUser();
+    if (!auth.ok) return auth.response;
     const parsed = await parseBody(request, updateCustomerSchema);
     if (!parsed.ok) return parsed.response;
     const { id, name, phone, whatsapp, email, address, city, notes } = parsed.data;
@@ -160,7 +161,7 @@ export async function PUT(request: Request) {
 
     return NextResponse.json({ success: true, customer: updatedCustomer });
   } catch (error) {
-    console.error('Customer update error:', error);
+    logger.error('Customer update error', error);
     if (isDuplicateKeyError(error)) {
       return NextResponse.json({ error: PHONE_TAKEN }, { status: 409 });
     }
@@ -173,8 +174,8 @@ export async function PUT(request: Request) {
 
 export async function DELETE(request: Request) {
   try {
-    if (!(await getCurrentUser()))
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    const auth = await requireUser();
+    if (!auth.ok) return auth.response;
     const { searchParams } = new URL(request.url);
     const id = searchParams.get('id');
 
@@ -200,7 +201,7 @@ export async function DELETE(request: Request) {
 
     return NextResponse.json({ success: true });
   } catch (error) {
-    console.error('Customer delete error:', error);
+    logger.error('Customer delete error', error);
     return NextResponse.json(
       { error: errorMessage(error, 'Failed to delete customer') },
       { status: 500 },

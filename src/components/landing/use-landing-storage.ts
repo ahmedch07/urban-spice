@@ -10,6 +10,7 @@ import {
 } from 'react';
 import { normalizeMenu } from './menu-utils';
 import type { MenuData } from './types';
+import { api } from '@/lib/api-client';
 
 const subscribeNoop = () => () => {};
 
@@ -77,9 +78,10 @@ export function useLiveMenu(initialMenu: MenuData | undefined, onError: (message
   useEffect(() => {
     async function loadMenu() {
       try {
-        const response = await fetch('/api/public/menu', { cache: 'no-store' });
-        const data = await response.json().catch(() => ({}));
-        if (!response.ok) throw new Error(data.error || 'Could not load the menu.');
+        const data = await api.get<Parameters<typeof normalizeMenu>[0]>('/api/public/menu', {
+          cache: 'no-store',
+          errorMessage: 'Could not load the menu.',
+        });
         setMenu(normalizeMenu(data));
       } catch (error) {
         onError(error instanceof Error ? error.message : 'Could not load the menu.');

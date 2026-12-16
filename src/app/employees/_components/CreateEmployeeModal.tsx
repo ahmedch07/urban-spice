@@ -14,6 +14,8 @@ import {
   SelectItem,
 } from '@/components/ui/select';
 import { X, AlertCircle } from 'lucide-react';
+import { api } from '@/lib/api-client';
+import { errorMessage } from '@/lib/types';
 
 export function CreateEmployeeModal({
   onClose,
@@ -43,20 +45,10 @@ export function CreateEmployeeModal({
   const onCreate = async (values: CreateEmployeeFormValues) => {
     setErrorMsg('');
     try {
-      const res = await fetch('/api/employees', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(values),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        setErrorMsg(data.error || 'Failed to create employee');
-        return;
-      }
+      await api.post('/api/employees', values, { errorMessage: 'Failed to create employee' });
       onSuccess();
-    } catch (err) {
-      console.error('Failed to create employee', err);
-      setErrorMsg('Network error');
+    } catch (error) {
+      setErrorMsg(errorMessage(error, 'Failed to create employee'));
     }
   };
 

@@ -9,6 +9,7 @@ import { Input } from '@/components/ui/input';
 import { FieldError } from '@/components/ui/field-error';
 import { riderFormSchema, type RiderFormInput, type RiderFormValues } from '@/lib/schemas/forms';
 import { errorMessage, type RiderItem } from '@/lib/types';
+import { api } from '@/lib/api-client';
 
 /** Add or edit a delivery rider. `rider` = null registers a new one. */
 export function RiderFormModal({
@@ -37,13 +38,9 @@ export function RiderFormModal({
   const onSave = async (values: RiderFormValues) => {
     setErrorMsg('');
     try {
-      const res = await fetch('/api/riders', {
-        method: rider ? 'PUT' : 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(rider ? { id: rider.id, ...values } : values),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error || 'Failed to save rider');
+      const options = { errorMessage: 'Failed to save rider' };
+      if (rider) await api.put('/api/riders', { id: rider.id, ...values }, options);
+      else await api.post('/api/riders', values, options);
       onSaved(rider ? 'Rider updated successfully!' : 'Rider registered successfully!');
     } catch (err) {
       setErrorMsg(errorMessage(err, 'Failed to save rider'));

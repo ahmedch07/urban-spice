@@ -15,6 +15,8 @@ import {
 } from '@/components/ui/select';
 import { X, AlertCircle } from 'lucide-react';
 import type { EmployeeRecord } from '@/lib/types';
+import { api } from '@/lib/api-client';
+import { errorMessage } from '@/lib/types';
 
 export function EditEmployeeModal({
   employee,
@@ -46,27 +48,21 @@ export function EditEmployeeModal({
   const onUpdate = async (values: EditEmployeeFormValues) => {
     setEditErrorMsg('');
     try {
-      const res = await fetch('/api/employees', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+      await api.put(
+        '/api/employees',
+        {
           id: employee.id,
           name: values.name,
           email: values.email,
           phone: values.phone,
           role: values.role,
           password: values.password && values.password.trim() !== '' ? values.password : undefined,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        setEditErrorMsg(data.error || 'Failed to update employee');
-        return;
-      }
+        },
+        { errorMessage: 'Failed to update employee' },
+      );
       onSuccess();
-    } catch (err) {
-      console.error('Failed to update employee', err);
-      setEditErrorMsg('Network error');
+    } catch (error) {
+      setEditErrorMsg(errorMessage(error, 'Failed to update employee'));
     }
   };
 

@@ -8,8 +8,7 @@ import {
   touched,
   withTransaction,
 } from '@/lib/db';
-import { getCurrentUser } from '@/lib/auth';
-import { requireUser } from '@/lib/api-auth';
+import { requireUser, MANAGEMENT_ROLES } from '@/lib/api-auth';
 import { z } from 'zod';
 import {
   money,
@@ -19,6 +18,7 @@ import {
   parseBody,
   requiredText,
 } from '@/lib/validation';
+import { logger } from '@/lib/logger';
 
 const createItemSchema = z.object({
   actionType: z.literal('CREATE_ITEM'),
@@ -77,10 +77,9 @@ export async function GET() {
 
 export async function POST(request: Request) {
   try {
-    const session = await getCurrentUser();
-    if (!session || (session.role !== 'ADMIN' && session.role !== 'MANAGER')) {
-      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
-    }
+    const auth = await requireUser(MANAGEMENT_ROLES);
+    if (!auth.ok) return auth.response;
+    const session = auth.user;
 
     const parsed = await parseBody(request, inventoryActionSchema);
     if (!parsed.ok) return parsed.response;
@@ -187,7 +186,7 @@ export async function POST(request: Request) {
 
     return NextResponse.json({ error: 'Invalid action type' }, { status: 400 });
   } catch (error) {
-    console.error('Inventory error:', error);
+    logger.error('Inventory error', error);
     return NextResponse.json({ error: 'Failed to process inventory request' }, { status: 500 });
   }
 }

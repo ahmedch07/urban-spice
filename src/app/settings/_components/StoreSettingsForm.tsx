@@ -11,6 +11,8 @@ import ImageUploadInput from '@/components/ImageUploadInput';
 import { toast } from '@/components/ui/sonner';
 import { useApp } from '@/context/AppContext';
 import { Store, CheckCircle2, AlertCircle, Save } from 'lucide-react';
+import { api } from '@/lib/api-client';
+import { errorMessage } from '@/lib/types';
 
 const storeSettingsSchema = z.object({
   storeName: z.string().min(1, 'Shop name is required'),
@@ -88,26 +90,19 @@ export function StoreSettingsForm() {
   const onSave = async (data: StoreSettingsFormValues) => {
     setErrorMsg('');
     try {
-      const res = await fetch('/api/settings', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ settings: data }),
-      });
-
-      if (!res.ok) {
-        const err = await res.json();
-        setErrorMsg(err.error || 'Failed to save store settings to server.');
-        toast.error(err.error || 'Failed to save store settings to server.');
-        return;
-      }
-
+      await api.post(
+        '/api/settings',
+        { settings: data },
+        { errorMessage: 'Failed to save store settings to server.' },
+      );
       setSavedMsg(true);
       await refreshSettings();
       toast.success('Store settings saved successfully!');
       setTimeout(() => setSavedMsg(false), 4000);
-    } catch {
-      setErrorMsg('Could not reach the server. Settings were not saved.');
-      toast.error('Could not reach the server. Settings were not saved.');
+    } catch (error) {
+      const message = errorMessage(error, 'Failed to save store settings to server.');
+      setErrorMsg(message);
+      toast.error(message);
     }
   };
 

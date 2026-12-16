@@ -1,11 +1,12 @@
 'use client';
 
 import { useState } from 'react';
-import { useFieldArray, useForm, useWatch } from 'react-hook-form';
+import { Controller, useFieldArray, useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { OptionSelect } from '@/components/ui/option-select';
 import { FieldError } from '@/components/ui/field-error';
 import { OrderRecord, ProductItem } from '@/lib/types';
 import { formatCurrency } from '@/lib/utils';
@@ -16,6 +17,17 @@ import {
   type OrderEditFormInput,
   type OrderEditFormValues,
 } from '@/lib/schemas/forms';
+
+const ORDER_TYPE_OPTIONS = [
+  { value: 'DINE_IN', label: 'Dine In (Table)' },
+  { value: 'TAKEAWAY', label: 'Takeaway Counter' },
+  { value: 'DELIVERY', label: 'Delivery Order' },
+];
+
+const PAYMENT_METHOD_OPTIONS = ['CASH', 'CARD', 'BANK', 'ONLINE'].map((value) => ({
+  value,
+  label: value,
+}));
 
 interface OrderEditModalProps {
   order: OrderRecord | null;
@@ -137,40 +149,62 @@ function OrderEditForm({
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <label className="text-xs font-semibold text-slate-300">
             Kitchen Status
-            <select
-              {...register('status')}
-              className="mt-1 h-10 w-full rounded-xl border border-slate-800 bg-slate-950 px-3 text-xs text-slate-100 focus:border-amber-500 focus:outline-none font-bold"
-            >
-              {ORDER_STATUSES.map((value) => (
-                <option key={value} value={value}>
-                  {value}
-                </option>
-              ))}
-            </select>
+            <Controller
+              control={control}
+              name="status"
+              render={({ field }) => (
+                <OptionSelect
+                  value={field.value}
+                  onValueChange={field.onChange}
+                  onBlur={field.onBlur}
+                  ref={field.ref}
+                  options={ORDER_STATUSES.map((value) => ({ value, label: value }))}
+                  className="mt-1 font-bold"
+                />
+              )}
+            />
           </label>
 
           <label className="text-xs font-semibold text-slate-300">
             Payment Status
-            <select
-              {...register('paymentStatus')}
-              className="mt-1 h-10 w-full rounded-xl border border-slate-800 bg-slate-950 px-3 text-xs text-slate-100 focus:border-amber-500 focus:outline-none font-bold text-amber-400"
-            >
-              <option value="UNPAID">UNPAID (Open Tab)</option>
-              <option value="PAID">PAID (Settled)</option>
-              {order.paymentStatus === 'PARTIAL' && <option value="PARTIAL">PARTIAL</option>}
-            </select>
+            <Controller
+              control={control}
+              name="paymentStatus"
+              render={({ field }) => (
+                <OptionSelect
+                  value={field.value}
+                  onValueChange={field.onChange}
+                  onBlur={field.onBlur}
+                  ref={field.ref}
+                  options={[
+                    { value: 'UNPAID', label: 'UNPAID (Open Tab)' },
+                    { value: 'PAID', label: 'PAID (Settled)' },
+                    ...(order.paymentStatus === 'PARTIAL'
+                      ? [{ value: 'PARTIAL', label: 'PARTIAL' }]
+                      : []),
+                  ]}
+                  className="mt-1 font-bold text-amber-400"
+                />
+              )}
+            />
           </label>
 
           <label className="text-xs font-semibold text-slate-300">
             Order Type
-            <select
-              {...register('orderType')}
-              className="mt-1 h-10 w-full rounded-xl border border-slate-800 bg-slate-950 px-3 text-xs text-slate-100 focus:border-amber-500 focus:outline-none"
-            >
-              <option value="DINE_IN">Dine In (Table)</option>
-              <option value="TAKEAWAY">Takeaway Counter</option>
-              <option value="DELIVERY">Delivery Order</option>
-            </select>
+            <Controller
+              control={control}
+              name="orderType"
+              render={({ field }) => (
+                <OptionSelect
+                  value={field.value}
+                  onValueChange={field.onChange}
+                  onBlur={field.onBlur}
+                  ref={field.ref}
+                  options={ORDER_TYPE_OPTIONS}
+                  className="mt-1"
+                />
+              )}
+            />
           </label>
 
           {orderType === 'DINE_IN' ? (
@@ -188,17 +222,23 @@ function OrderEditForm({
           ) : orderType === 'DELIVERY' ? (
             <label className="text-xs font-semibold text-slate-300">
               Assigned Delivery Rider
-              <select
-                {...register('riderId')}
-                className="mt-1 h-10 w-full rounded-xl border border-slate-800 bg-slate-950 px-3 text-xs text-slate-100 focus:border-amber-500 focus:outline-none font-mono"
-              >
-                <option value="">-- No Rider Assigned --</option>
-                {riders.map((r) => (
-                  <option key={r.id} value={r.id}>
-                    {r.name} ({r.phone})
-                  </option>
-                ))}
-              </select>
+              <Controller
+                control={control}
+                name="riderId"
+                render={({ field }) => (
+                  <OptionSelect
+                    value={field.value}
+                    onValueChange={field.onChange}
+                    onBlur={field.onBlur}
+                    ref={field.ref}
+                    options={[
+                      { value: '', label: '-- No Rider Assigned --' },
+                      ...riders.map((r) => ({ value: r.id, label: `${r.name} (${r.phone})` })),
+                    ]}
+                    className="mt-1 font-mono"
+                  />
+                )}
+              />
             </label>
           ) : (
             <div />
@@ -206,16 +246,20 @@ function OrderEditForm({
 
           <label className="text-xs font-semibold text-slate-300 sm:col-span-2">
             Payment Method
-            <select
-              {...register('paymentMethod')}
-              className="mt-1 h-10 w-full rounded-xl border border-slate-800 bg-slate-950 px-3 text-xs text-slate-100 focus:border-amber-500 focus:outline-none"
-            >
-              {['CASH', 'CARD', 'BANK', 'ONLINE'].map((value) => (
-                <option key={value} value={value}>
-                  {value}
-                </option>
-              ))}
-            </select>
+            <Controller
+              control={control}
+              name="paymentMethod"
+              render={({ field }) => (
+                <OptionSelect
+                  value={field.value}
+                  onValueChange={field.onChange}
+                  onBlur={field.onBlur}
+                  ref={field.ref}
+                  options={PAYMENT_METHOD_OPTIONS}
+                  className="mt-1"
+                />
+              )}
+            />
           </label>
         </div>
 
@@ -286,18 +330,18 @@ function OrderEditForm({
             }
           />
           <div className="mt-3 flex gap-2">
-            <select
+            <OptionSelect
               value={selectedProductId}
-              onChange={(event) => setSelectedProductId(event.target.value)}
-              className="h-10 min-w-0 flex-1 rounded-xl border border-slate-800 bg-slate-950 px-3 text-xs text-slate-100 focus:border-amber-500 focus:outline-none"
-            >
-              <option value="">Add menu item...</option>
-              {editableProducts.map((product) => (
-                <option key={product.id} value={product.id}>
-                  {product.name} — {formatCurrency(product.basePrice)}
-                </option>
-              ))}
-            </select>
+              onValueChange={setSelectedProductId}
+              placeholder="Add menu item..."
+              aria-label="Menu item to add"
+              options={editableProducts.map((product) => ({
+                value: product.id,
+                label: `${product.name} — ${formatCurrency(product.basePrice)}`,
+              }))}
+              className="min-w-0 flex-1"
+              contentClassName="max-h-64"
+            />
             <Button
               type="button"
               variant="outline"
