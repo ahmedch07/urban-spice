@@ -17,7 +17,7 @@ type ReceiptItem = Partial<Omit<OrderItemRecord, 'toppings'>> & {
  * Order shape the receipt can print. Accepts a full OrderRecord as well as
  * partial/legacy payloads (flattened customer fields, userName).
  */
-export type ReceiptOrder = Partial<Omit<OrderRecord, 'items'>> & {
+type ReceiptOrder = Partial<Omit<OrderRecord, 'items'>> & {
   userName?: string | null;
   customerName?: string | null;
   customerPhone?: string | null;

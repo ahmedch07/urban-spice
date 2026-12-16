@@ -7,7 +7,7 @@ type ParseOptions = { showPath?: boolean };
 type ParseResult<T> = { ok: true; data: T } | { ok: false; response: NextResponse };
 
 /** First issue as one readable line, e.g. "price: Expected number, received string". */
-export function describeIssues(error: z.ZodError, withPath = true): string {
+function describeIssues(error: z.ZodError, withPath = true): string {
   const issue = error.issues[0];
   if (!issue) return 'Invalid request body';
   const path = withPath ? issue.path.join('.') : '';
@@ -43,7 +43,7 @@ export async function parseBody<S extends z.ZodTypeAny>(
 }
 
 /** Same as parseBody for a value already in hand (e.g. one branch of a body). */
-export function parseValue<S extends z.ZodTypeAny>(
+function parseValue<S extends z.ZodTypeAny>(
   value: unknown,
   schema: S,
   { showPath = true }: ParseOptions = {},

@@ -5,7 +5,7 @@ import { collection, fromDb, type OrderDoc } from '@/lib/db';
  * The shop's own clock. Servers (e.g. Vercel) run in UTC, so the calendar date
  * of a sales day is always read in this time zone.
  */
-export const BUSINESS_TIME_ZONE = process.env.BUSINESS_TIME_ZONE || 'Asia/Karachi';
+const BUSINESS_TIME_ZONE = process.env.BUSINESS_TIME_ZONE || 'Asia/Karachi';
 
 export const STORE_CLOSED_STAFF_MESSAGE =
   'Store is closed. An Admin or Manager must open the store before taking orders.';

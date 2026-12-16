@@ -11,7 +11,8 @@ const REQUIRED = 'Email and password are required';
 const loginSchema = z.object({
   email: z.string({ required_error: REQUIRED }).trim().min(1, REQUIRED).max(254),
   password: z.string({ required_error: REQUIRED }).min(1, REQUIRED).max(200),
-  expectedRole: z.string().optional(),
+  // Absent (null) on plain /login, where staff land when their session ends.
+  expectedRole: z.string().nullish(),
 });
 
 export const dynamic = 'force-dynamic';

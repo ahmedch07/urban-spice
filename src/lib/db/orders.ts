@@ -19,7 +19,7 @@ import type {
 /** `true` = every field , a list = only those fields . */
 type Selection<T> = true | readonly (keyof T)[];
 
-export interface OrderInclude {
+interface OrderInclude {
   table?: boolean;
   rider?: boolean;
   customer?: Selection<Plain<CustomerDoc>>;
@@ -30,14 +30,14 @@ export interface OrderInclude {
   };
 }
 
-export type OrderItemToppingView = Plain<OrderItemToppingDoc>;
+type OrderItemToppingView = Plain<OrderItemToppingDoc>;
 
-export type OrderItemView = Plain<OrderItemDoc> & {
+type OrderItemView = Plain<OrderItemDoc> & {
   product?: Partial<Plain<ProductDoc>> | null;
   toppings?: OrderItemToppingView[];
 };
 
-export type OrderView = Plain<OrderDoc> & {
+type OrderView = Plain<OrderDoc> & {
   table?: Plain<RestaurantTableDoc> | null;
   rider?: Plain<RiderDoc> | null;
   customer?: Partial<Plain<CustomerDoc>> | null;
@@ -265,7 +265,7 @@ export async function deleteOrderItems(orderId: ObjectId, session: ClientSession
 }
 
 /** Value kinds of the stored fields: String, String?, Float, Int. */
-export type FieldKind = 'string' | 'string?' | 'float' | 'int';
+type FieldKind = 'string' | 'string?' | 'float' | 'int';
 
 /**
  * Check (and normalize) values written from request input, since MongoDB
@@ -321,7 +321,7 @@ export const ORDER_FIELD_KINDS: Record<string, FieldKind> = {
   notes: 'string?',
 };
 
-export const ORDER_ITEM_FIELD_KINDS: Record<string, FieldKind> = {
+const ORDER_ITEM_FIELD_KINDS: Record<string, FieldKind> = {
   productName: 'string',
   flavorName: 'string?',
   sizeName: 'string?',
@@ -333,7 +333,7 @@ export const ORDER_ITEM_FIELD_KINDS: Record<string, FieldKind> = {
   specialInstructions: 'string?',
 };
 
-export const ORDER_ITEM_TOPPING_FIELD_KINDS: Record<string, FieldKind> = {
+const ORDER_ITEM_TOPPING_FIELD_KINDS: Record<string, FieldKind> = {
   toppingName: 'string',
   price: 'float',
 };

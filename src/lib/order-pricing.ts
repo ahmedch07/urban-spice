@@ -121,7 +121,7 @@ export interface PricingItemInput {
   }>;
 }
 
-export interface PricedTopping {
+interface PricedTopping {
   toppingId: string | null;
   toppingName: string;
   price: number;
@@ -149,7 +149,7 @@ export interface PricedItem {
 /** A cart line or order item that cannot be priced; the message is shown to the cashier or customer. */
 export class PricingError extends Error {}
 
-export interface PricingOptions {
+interface PricingOptions {
   /**
    * Customer website: every product, crust and topping must be switched on
    * (and products and toppings in stock). The POS may still sell items that

@@ -16,7 +16,7 @@ import type { CategoryItem, ProductItem } from '@/lib/types';
 
 /* The big category cards of the POS home screen, and the tabs above the grid. */
 
-export interface CategoryCardConfig {
+interface CategoryCardConfig {
   id: string;
   name: string;
   /** Matched against the category slug (or name) in the database. */
@@ -35,7 +35,7 @@ export interface CategoryCardConfig {
   isPizza: boolean;
 }
 
-export const CATEGORY_CARDS: CategoryCardConfig[] = [
+const CATEGORY_CARDS: CategoryCardConfig[] = [
   {
     id: 'cat-pizza',
     name: 'Pizza',
@@ -182,7 +182,7 @@ export interface DisplayCard extends CategoryCardConfig {
 }
 
 /** A category id by slug or name, or 'all'. */
-export function findCategoryId(categories: CategoryItem[], slugOrName: string) {
+function findCategoryId(categories: CategoryItem[], slugOrName: string) {
   const match = categories.find(
     (c) => c.slug === slugOrName || c.name.toLowerCase() === slugOrName.toLowerCase(),
   );

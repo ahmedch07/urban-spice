@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getCurrentUser, type JWTPayload } from './auth';
 
-export type Role = JWTPayload['role'];
+type Role = JWTPayload['role'];
 
 /** Roles allowed into back-office pages (mirrors adminOnlyRoutes in the proxy). */
 export const MANAGEMENT_ROLES: Role[] = ['ADMIN', 'MANAGER'];

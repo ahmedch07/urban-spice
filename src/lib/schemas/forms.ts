@@ -146,7 +146,7 @@ export const customerFormSchema = customerQuickFormSchema.extend({
 });
 export type CustomerFormValues = z.output<typeof customerFormSchema>;
 
-export const STAFF_ROLES = ['CASHIER', 'ADMIN', 'MANAGER'] as const;
+const STAFF_ROLES = ['CASHIER', 'ADMIN', 'MANAGER'] as const;
 const employeeBase = {
   name: requiredText('Employee name', 80),
   email: z
@@ -172,5 +172,4 @@ export const editEmployeeFormSchema = z.object({
   ...employeeBase,
   password: newPassword.optional().or(z.literal('')),
 });
-export type EditEmployeeFormInput = z.input<typeof editEmployeeFormSchema>;
 export type EditEmployeeFormValues = z.output<typeof editEmployeeFormSchema>;

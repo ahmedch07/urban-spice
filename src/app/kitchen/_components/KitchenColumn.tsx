@@ -5,7 +5,7 @@ import type { OrderRecord, OrderStatus } from '@/lib/types';
 
 /* One column of the kitchen board (Pending → Preparing → Ready) and its order cards. */
 
-export type KitchenStage = 'pending' | 'preparing' | 'ready';
+type KitchenStage = 'pending' | 'preparing' | 'ready';
 
 interface StageStyle {
   title: string;
@@ -24,7 +24,7 @@ interface StageStyle {
   buttonClass: string;
 }
 
-export const KITCHEN_STAGES: Record<KitchenStage, StageStyle> = {
+const KITCHEN_STAGES: Record<KitchenStage, StageStyle> = {
   pending: {
     title: 'Pending New Orders',
     icon: Clock,
@@ -79,7 +79,8 @@ interface KitchenOrderCardProps {
 function KitchenOrderCard({ order, stage, busy, onAdvance }: KitchenOrderCardProps) {
   const ActionIcon = stage.actionIcon;
   return (
-    <div
+    <article
+      aria-label={`Order ${order.invoiceNo}`}
       className={`bg-slate-950 border ${stage.cardClass} rounded-2xl p-3.5 sm:p-4 space-y-3 shadow-md transition-all`}
     >
       <div className="flex items-center justify-between pb-2 border-b border-slate-800">
@@ -142,7 +143,7 @@ function KitchenOrderCard({ order, stage, busy, onAdvance }: KitchenOrderCardPro
         <span>{stage.action}</span>
         <ActionIcon className="w-4 h-4" />
       </button>
-    </div>
+    </article>
   );
 }
 
@@ -165,7 +166,8 @@ export function KitchenColumn({
   const stage = KITCHEN_STAGES[stageKey];
   const Icon = stage.icon;
   return (
-    <div
+    <section
+      aria-label={stage.title}
       className={`bg-slate-900/70 border border-slate-800/80 rounded-2xl flex flex-col h-full overflow-hidden shadow-lg ${
         visibleOnMobile ? 'flex' : 'hidden lg:flex'
       }`}
@@ -197,6 +199,6 @@ export function KitchenColumn({
           ))
         )}
       </div>
-    </div>
+    </section>
   );
 }

@@ -9,7 +9,7 @@ import type { CartItem, OrderType } from '@/lib/types';
 
 export type DiscountType = 'FIXED' | 'PERCENTAGE';
 
-export interface CartTotalsInput {
+interface CartTotalsInput {
   subtotal: number;
   discount: number;
   discountType: DiscountType;
@@ -133,7 +133,7 @@ export function calculateQuickCashAmount(grandTotal: number, increment: number):
 /* ------------------------------------------------------------------ */
 
 /** Two cart lines are the same product configuration and can be merged. */
-export function isSameCartConfiguration(a: CartItem, b: CartItem): boolean {
+function isSameCartConfiguration(a: CartItem, b: CartItem): boolean {
   return (
     a.productId === b.productId &&
     a.flavorId === b.flavorId &&

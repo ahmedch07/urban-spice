@@ -3,7 +3,7 @@ import { getCategoryBucket } from './menu-utils';
 import { ProductImage } from './product-image';
 import type { Flavor, Product } from './types';
 
-export type CategoryCard = { id: string; name: string; itemCount: number };
+type CategoryCard = { id: string; name: string; itemCount: number };
 
 const categoryDescriptions: Record<string, string> = {
   pizza: 'Freshly prepared pizzas',

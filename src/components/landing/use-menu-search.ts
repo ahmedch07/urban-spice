@@ -14,7 +14,7 @@ export type MenuSearchState =
 /** Wait this long after the last key press before asking the server. */
 const DEBOUNCE_MS = 350;
 /** Shorter queries match nearly everything, so they are not sent. */
-export const MIN_SEARCH_LENGTH = 2;
+const MIN_SEARCH_LENGTH = 2;
 
 type DoneState = Extract<MenuSearchState, { status: 'done' }>;
 /** Answers already fetched this visit, so going back to a query costs no call. */
